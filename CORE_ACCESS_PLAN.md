@@ -1,0 +1,3 @@
+# Core access gate
+Status: disabled. Target: rosaalibaba20-creator/baios-core.
+Before connection: owner reviews XingchiAPI data retention and approves explicit data scope; establish a separate narrowly scoped GitHub credential; start with read-only metadata, not source; use synthetic tasks until approved. Future write access must be restricted to proposed changes on separate branches with mandatory CI and human merge approval. Never send secrets or customer records to the model. No credential is requested or installed by this plan. Scheduled execution requires an approved provider budget and separate validation.
