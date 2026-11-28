@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "phase": "manager_offline_validation_pending",
+  "phase": "manager_offline_validation_passed",
   "smoke_test": "passed_per_owner_screenshot",
   "five_role_pilot": "passed_per_owner_screenshot",
   "actual_code_tests": "workflow_passed_per_owner_screenshot",
@@ -30,6 +30,13 @@
     "mode": "plan_only",
     "tests_defined": 6,
     "api_calls": 0,
-    "automatic_dispatch": false
+    "automatic_dispatch": false,
+    "evidence": {
+      "run_number": 1,
+      "commit": "d4c2858",
+      "duration_seconds": 7,
+      "result": "passed_per_owner_screenshot",
+      "logs_independently_verified": false
+    }
   }
 }
