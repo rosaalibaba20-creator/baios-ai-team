@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "source": "baios-core/docs/PRODUCT_ROADMAP_FA.md",
+  "documented_baseline": "f38d78a",
+  "tasks": [
+    {
+      "id": "CORE-001",
+      "title": "Isolated deployment rehearsal and Outbox monitoring",
+      "status": "pending_review",
+      "acceptance": "Synthetic recovery rehearsal; distinguish warning, database error and recovery; record exact SHA and CI."
+    },
+    {
+      "id": "CORE-002",
+      "title": "Consent and returning member metric evidence",
+      "status": "pending_review",
+      "acceptance": "Synthetic examples and owner acceptance; no real customer data."
+    },
+    {
+      "id": "CORE-003",
+      "title": "A1 evaluation and eight-component L4 evidence",
+      "status": "pending_review",
+      "acceptance": "Review existing rule-based recommendation, insufficient data, audit and fallback criteria."
+    }
+  ],
+  "external_model_source_access": false
+}
