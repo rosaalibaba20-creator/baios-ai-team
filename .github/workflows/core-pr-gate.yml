@@ -1,0 +1,48 @@
+name: BAIOS reviewed branch PR gate
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Existing reviewed candidate branch (agent/ prefix)
+        required: true
+        type: string
+      head_sha:
+        description: Exact reviewed and tested commit SHA
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: baios-core-pr-gate
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: baios-core-pr
+    steps:
+      - name: Validate candidate and required checks
+        env:
+          GH_TOKEN: ${{ secrets.BAIOS_CORE_PR_TOKEN }}
+          BRANCH: ${{ inputs.branch }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          REQUIRED_CHECKS: ${{ vars.BAIOS_REQUIRED_CHECKS_JSON }}
+        run: |
+          set -euo pipefail
+          repo=rosaalibaba20-creator/baios-core
+          [[ "$BRANCH" =~ ^agent/[a-zA-Z0-9_-]+$ ]]
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(gh api "repos/$repo/commits/$BRANCH" --jq .sha)" = "$HEAD_SHA"
+          gh api --paginate "repos/$repo/commits/$HEAD_SHA/check-runs?per_page=100" --jq '.check_runs[] | {name,conclusion}' > "$RUNNER_TEMP/checks.jsonl"
+          python3 - <<'PY'
+          import json,os,pathlib
+          required=json.loads(os.environ["REQUIRED_CHECKS"])
+          assert isinstance(required,list) and len(set(required))>=2 and all(isinstance(x,str) and x for x in required)
+          checks=[json.loads(x) for x in pathlib.Path(os.environ["RUNNER_TEMP"],"checks.jsonl").read_text().splitlines()]
+          for name in required:
+              matches=[c for c in checks if c["name"]==name]
+              assert matches and all(c["conclusion"]=="success" for c in matches), name
+          PY
+          test "$(gh api "repos/$repo/commits/$BRANCH" --jq .sha)" = "$HEAD_SHA"
+          existing=$(gh pr list -R "$repo" --head "$BRANCH" --base main --state open --json url --jq '.[0].url // empty')
+          if [[ -n "$existing" ]]; then echo "$existing" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          gh pr create -R "$repo" --head "$BRANCH" --base main --draft --title "BAIOS reviewed candidate: $BRANCH" --body "Candidate SHA: $HEAD_SHA. Configured checks passed at validation time. Human review and current-head verification required before merge." >> "$GITHUB_STEP_SUMMARY"
