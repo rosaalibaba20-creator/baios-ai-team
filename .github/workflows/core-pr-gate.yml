@@ -2,13 +2,17 @@ name: BAIOS reviewed branch PR gate
 on:
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: Read-only permission smoke test (no PR)
+        type: boolean
+        default: true
       branch:
         description: Existing reviewed candidate branch (agent/ prefix)
-        required: true
+        required: false
         type: string
       head_sha:
         description: Exact reviewed and tested commit SHA
-        required: true
+        required: false
         type: string
 permissions: {}
 concurrency:
@@ -26,21 +30,39 @@ jobs:
           BRANCH: ${{ inputs.branch }}
           HEAD_SHA: ${{ inputs.head_sha }}
           REQUIRED_CHECKS: ${{ vars.BAIOS_REQUIRED_CHECKS_JSON }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           repo=rosaalibaba20-creator/baios-core
+          if [[ "$DRY_RUN" == "true" ]]; then
+            gh api "repos/$repo/actions/runs?per_page=1" --jq '.total_count' >/dev/null
+            gh api "repos/$repo/pulls?per_page=1" --jq 'length' >/dev/null
+            gh api "repos/$repo/commits/main" --jq '.sha' >/dev/null
+            echo "PASS: Actions, pull requests and contents read access" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$DRY_RUN" == "false" ]]
           [[ "$BRANCH" =~ ^agent/[a-zA-Z0-9_-]+$ ]]
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$(gh api "repos/$repo/commits/$BRANCH" --jq .sha)" = "$HEAD_SHA"
-          gh api --paginate "repos/$repo/commits/$HEAD_SHA/check-runs?per_page=100" --jq '.check_runs[] | {name,conclusion}' > "$RUNNER_TEMP/checks.jsonl"
+          gh api --paginate "repos/$repo/actions/runs?head_sha=$HEAD_SHA&per_page=100" --jq '.workflow_runs[]' > "$RUNNER_TEMP/runs.jsonl"
           python3 - <<'PY'
-          import json,os,pathlib
+          import json,os,pathlib,subprocess
           required=json.loads(os.environ["REQUIRED_CHECKS"])
-          assert isinstance(required,list) and len(set(required))>=2 and all(isinstance(x,str) and x for x in required)
-          checks=[json.loads(x) for x in pathlib.Path(os.environ["RUNNER_TEMP"],"checks.jsonl").read_text().splitlines()]
-          for name in required:
-              matches=[c for c in checks if c["name"]==name]
-              assert matches and all(c["conclusion"]=="success" for c in matches), name
+          assert isinstance(required,dict) and required
+          runs=[json.loads(x) for x in pathlib.Path(os.environ["RUNNER_TEMP"],"runs.jsonl").read_text().splitlines()]
+          repo="rosaalibaba20-creator/baios-core"
+          for workflow,jobs in required.items():
+              assert workflow.startswith(".github/workflows/") and isinstance(jobs,list) and jobs and all(isinstance(j,str) and j for j in jobs)
+              matches=[r for r in runs if r["path"]==workflow and r["head_sha"]==os.environ["HEAD_SHA"] and r["head_branch"]==os.environ["BRANCH"] and r["event"] in ("push","workflow_dispatch") and r["head_repository"]["full_name"]==repo]
+              assert matches, workflow
+              run=max(matches,key=lambda r:(r["run_number"],r["run_attempt"]))
+              assert run["status"]=="completed" and run["conclusion"]=="success", workflow
+              raw=subprocess.check_output(["gh","api","--paginate",f"repos/{repo}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100","--jq",".jobs[]"],text=True)
+              actual=[json.loads(x) for x in raw.splitlines()]
+              for name in jobs:
+                  found=[j for j in actual if j["name"]==name]
+                  assert found and all(j["conclusion"]=="success" for j in found), name
           PY
           test "$(gh api "repos/$repo/commits/$BRANCH" --jq .sha)" = "$HEAD_SHA"
           existing=$(gh pr list -R "$repo" --head "$BRANCH" --base main --state open --json url --jq '.[0].url // empty')
