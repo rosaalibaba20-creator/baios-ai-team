@@ -1,0 +1,32 @@
+name: BAIOS offline operations pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: baios-offline-operations
+  cancel-in-progress: false
+jobs:
+  operations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute allowlisted offline mission
+        run: python3 orchestrator/executor.py "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Generate dashboard
+        if: always()
+        run: python3 orchestrator/dashboard.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: operations-dashboard-and-memory
+          path: |
+            dashboard.html
+            state/
+          retention-days: 30
+      - name: Check mission result
+        run: |
+          python3 -c 'import json,os,pathlib; p=pathlib.Path("state/history")/(os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]+".json"); assert json.loads(p.read_text())["status"] in ("passed","idle")'
