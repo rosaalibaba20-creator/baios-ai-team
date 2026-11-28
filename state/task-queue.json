@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "TEAM-003",
+      "title": "Bounded repair loop with independent test verification",
+      "status": "pending",
+      "max_repair_attempts": 1
+    },
+    {
+      "id": "TEAM-004",
+      "title": "Persistent run history and queue transitions",
+      "status": "pending"
+    },
+    {
+      "id": "TEAM-005",
+      "title": "Review provider privacy and core access scope",
+      "status": "blocked"
+    },
+    {
+      "id": "TEAM-006",
+      "title": "Scheduled execution with approved quota",
+      "status": "blocked"
+    }
+  ]
+}
