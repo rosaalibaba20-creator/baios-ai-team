@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "phase": "bounded_repair_pilot",
+  "phase": "manager_offline_validation_pending",
   "smoke_test": "passed_per_owner_screenshot",
   "five_role_pilot": "passed_per_owner_screenshot",
   "actual_code_tests": "workflow_passed_per_owner_screenshot",
@@ -25,5 +25,11 @@
     "duration_seconds": 52,
     "result": "passed_per_owner_screenshot",
     "logs_independently_verified": false
+  },
+  "manager": {
+    "mode": "plan_only",
+    "tests_defined": 6,
+    "api_calls": 0,
+    "automatic_dispatch": false
   }
 }
