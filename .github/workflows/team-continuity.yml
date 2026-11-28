@@ -1,0 +1,46 @@
+name: BAIOS durable offline continuity
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: baios-durable-state
+  cancel-in-progress: false
+jobs:
+  continuity:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Execute and verify offline mission
+        run: |
+          set -euo pipefail
+          python3 orchestrator/executor.py "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json, os, pathlib
+          root=pathlib.Path("state")
+          rid=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]
+          record=json.loads((root/"history"/(rid+".json")).read_text())
+          p=root/"team-state.json"
+          state=json.loads(p.read_text())
+          state.update(phase="durable_offline_continuity",last_run=record,core_access="disabled",scheduled_execution=False)
+          state["next_task"]="TEAM-005 approval required" if record["status"] in ("passed","idle") else "review failure"
+          p.write_text(json.dumps(state,indent=2)+"\n")
+          PY
+      - name: Generate dashboard
+        run: python3 orchestrator/dashboard.py
+      - name: Persist trusted state
+        run: |
+          git config user.name "BAIOS state bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state dashboard.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Persist offline mission state"
+            git push origin HEAD:main
+          fi
+      - name: Check mission result
+        run: |
+          python3 -c 'import json,os,pathlib; p=pathlib.Path("state/history")/(os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]+".json"); assert json.loads(p.read_text())["status"] in ("passed","idle")'
