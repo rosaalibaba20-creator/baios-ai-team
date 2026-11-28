@@ -1,0 +1,22 @@
+name: BAIOS budget fail-closed validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import json
+          p=json.load(open("state/core-execution-policy.json"))
+          assert p["daily_budget_usd"]==5
+          assert p["auto_merge"] is False
+          assert p["live_model_enabled"] is False
+          assert p["provider_hard_cap_verified"] is False
+          print("PASS: policy validated; live calls remain blocked pending provider hard cap verification")
+          PY
