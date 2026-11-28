@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "mode": "manual",
+  "max_codex_invocations_per_repair_run": 1,
+  "max_repair_attempts": 1,
+  "provider_cost_limit": null,
+  "scheduled_runs_enabled": false,
+  "stop_on_provider_error": true,
+  "notes": "Invocation cap is not a monetary or token cap. Provider billing must be checked separately."
+}
