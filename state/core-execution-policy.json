@@ -1,0 +1,9 @@
+{
+  "daily_budget_usd": 5,
+  "source_disclosure": "approved_minimal_manually_reviewed_redacted_excerpt_only",
+  "provider_hard_cap_verified": false,
+  "live_model_enabled": false,
+  "auto_merge": false,
+  "timezone": "UTC",
+  "reason": "Provider billing units, hard cap and retry accounting not verified; fail closed."
+}
