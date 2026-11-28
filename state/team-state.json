@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "phase": "synthetic_team_pilot",
+  "smoke_test": "passed_per_owner_screenshot",
+  "five_role_pilot": "passed_per_owner_screenshot",
+  "actual_code_tests": "pending",
+  "core_access": "disabled",
+  "scheduled_execution": false,
+  "next_task": "synthetic implementation and deterministic tests",
+  "roles": [
+    "manager",
+    "architect",
+    "developer",
+    "tester",
+    "reviewer"
+  ]
+}
