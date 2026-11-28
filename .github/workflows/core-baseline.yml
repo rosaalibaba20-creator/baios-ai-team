@@ -1,0 +1,45 @@
+name: BAIOS core isolated test baseline
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: baios
+          POSTGRES_PASSWORD: synthetic_test_only
+          POSTGRES_DB: baios_test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - name: Resolve and download exact core revision
+        env:
+          GH_TOKEN: ${{ secrets.BAIOS_CORE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo=rosaalibaba20-creator/baios-core
+          sha=$(gh api "repos/$repo/commits/main" --jq .sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "Core SHA: $sha" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$repo/tarball/$sha" > "$RUNNER_TEMP/core.tar.gz"
+          mkdir core
+          tar -xzf "$RUNNER_TEMP/core.tar.gz" --strip-components=1 -C core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install core dependencies
+        working-directory: core
+        run: python -m pip install -e . -r requirements.txt
+      - name: Memory tests
+        working-directory: core
+        run: python -m pytest -q -m 'not postgres'
+      - name: PostgreSQL tests
+        working-directory: core
+        env:
+          BAIOS_TEST_POSTGRES_URL: postgresql://baios:synthetic_test_only@localhost:5432/baios_test
+        run: python -m pytest -q -m postgres
