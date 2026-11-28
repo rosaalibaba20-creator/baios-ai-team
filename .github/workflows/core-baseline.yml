@@ -38,6 +38,18 @@ jobs:
       - name: Memory tests
         working-directory: core
         run: python -m pytest -q -m 'not postgres'
+      - name: Match PostgreSQL client to server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: Verify PostgreSQL client versions
+        run: |
+          set -euo pipefail
+          pg_dump --version
+          pg_restore --version
+          pg_dump --version | grep -E 'PostgreSQL\) 16\.'
+          pg_restore --version | grep -E 'PostgreSQL\) 16\.'
       - name: PostgreSQL tests
         working-directory: core
         env:
