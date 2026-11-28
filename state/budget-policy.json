@@ -6,5 +6,10 @@
   "provider_cost_limit": null,
   "scheduled_runs_enabled": false,
   "stop_on_provider_error": true,
-  "notes": "Invocation cap is not a monetary or token cap. Provider billing must be checked separately."
+  "notes": "Invocation cap is not a monetary or token cap. Provider billing must be checked separately.",
+  "daily_limit_cents": 10000,
+  "total_limit_cents": 29963,
+  "priority": "maximum_throughput",
+  "auto_merge": false,
+  "live_execution_enabled": false
 }
