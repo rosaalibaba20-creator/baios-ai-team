@@ -40,9 +40,9 @@
     }
   },
   "last_run": {
-    "run_id": "46193196320-1",
-    "task": "TEAM-004",
-    "status": "passed",
+    "run_id": "46193447395-1",
+    "task": null,
+    "status": "idle",
     "api_calls": 0
   }
 }
