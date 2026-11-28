@@ -1,0 +1,17 @@
+name: BAIOS core metadata access
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read core metadata only
+        env:
+          GH_TOKEN: ${{ secrets.BAIOS_CORE_READ_TOKEN }}
+        run: |
+          set -eu
+          test -n "$GH_TOKEN" || { echo "Read credential not configured"; exit 1; }
+          gh api repos/rosaalibaba20-creator/baios-core --jq '{private,default_branch}'
+          gh api repos/rosaalibaba20-creator/baios-core/commits/main --jq '{sha}'
