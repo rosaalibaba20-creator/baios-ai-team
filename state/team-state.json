@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "phase": "synthetic_implementation",
+  "phase": "bounded_repair_pilot",
   "smoke_test": "passed_per_owner_screenshot",
   "five_role_pilot": "passed_per_owner_screenshot",
   "actual_code_tests": "workflow_passed_per_owner_screenshot",
   "core_access": "disabled",
   "scheduled_execution": false,
-  "next_task": "bounded repair loop and independent test verification",
+  "next_task": "TEAM-004",
   "roles": [
     "manager",
     "architect",
@@ -18,6 +18,12 @@
     "workflow": "team-implementation.yml",
     "run_number": 1,
     "duration_seconds": 187,
+    "logs_independently_verified": false
+  },
+  "repair_evidence": {
+    "run_number": 1,
+    "duration_seconds": 52,
+    "result": "passed_per_owner_screenshot",
     "logs_independently_verified": false
   }
 }
