@@ -38,6 +38,16 @@ jobs:
                       return obj
               except urllib.error.HTTPError as e:
                   print(path, 'HTTP', e.code)
+                  try:
+                      err=json.loads(e.read(8192)).get('error',{})
+                      if isinstance(err,dict):
+                          for field in ('type','code','param','message'):
+                              value=str(err.get(field,'')) .replace(key,'[REDACTED]')
+                              import re
+                              value=re.sub(r'(?i)(bearer\\s+|sk-)[^\\s,;]+','[REDACTED]',value)
+                              print('Error',field,repr(value[:400]))
+                  except Exception:
+                      print('No structured error details')
               except Exception as e:
                   print(path, type(e).__name__)
               return {}
@@ -49,5 +59,11 @@ jobs:
           print('Chat exact response:',ok)
           print('Usage metadata present:',bool(obj.get('usage')))
           if not ok:
-              raise SystemExit('Chat smoke test failed')
+              obj=request('/responses', {'model':model,'input':'Reply with exactly OK','max_output_tokens':128})
+              parts=[p.get('text','') for item in obj.get('output',[]) if item.get('type')=='message' for p in item.get('content',[]) if p.get('type')=='output_text']
+              ok=''.join(parts).strip()=='OK'
+              print('Responses exact response:',ok)
+              print('Responses usage present:',bool(obj.get('usage')))
+          if not ok:
+              raise SystemExit('Both protocol smoke tests failed')
           PY
