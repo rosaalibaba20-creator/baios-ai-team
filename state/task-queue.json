@@ -4,7 +4,7 @@
     {
       "id": "TEAM-003",
       "title": "Bounded repair loop with independent test verification",
-      "status": "ready_for_manual_test",
+      "status": "completed_pilot",
       "max_repair_attempts": 1,
       "workflow": ".github/workflows/team-repair.yml"
     },
