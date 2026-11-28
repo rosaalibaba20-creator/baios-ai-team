@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "phase": "manager_offline_validation_passed",
+  "phase": "durable_offline_continuity",
   "smoke_test": "passed_per_owner_screenshot",
   "five_role_pilot": "passed_per_owner_screenshot",
   "actual_code_tests": "workflow_passed_per_owner_screenshot",
   "core_access": "disabled",
   "scheduled_execution": false,
-  "next_task": "TEAM-004",
+  "next_task": "TEAM-005 approval required",
   "roles": [
     "manager",
     "architect",
@@ -38,5 +38,11 @@
       "result": "passed_per_owner_screenshot",
       "logs_independently_verified": false
     }
+  },
+  "last_run": {
+    "run_id": "46193196320-1",
+    "task": "TEAM-004",
+    "status": "passed",
+    "api_calls": 0
   }
 }

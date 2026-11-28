@@ -11,7 +11,7 @@
     {
       "id": "TEAM-004",
       "title": "Persistent run history and queue transitions",
-      "status": "pending",
+      "status": "completed",
       "depends_on": [
         "TEAM-003"
       ],
