@@ -11,17 +11,28 @@
     {
       "id": "TEAM-004",
       "title": "Persistent run history and queue transitions",
-      "status": "pending"
+      "status": "pending",
+      "depends_on": [
+        "TEAM-003"
+      ],
+      "workflow": ".github/workflows/team-manager.yml"
     },
     {
       "id": "TEAM-005",
       "title": "Review provider privacy and core access scope",
-      "status": "blocked"
+      "status": "blocked",
+      "depends_on": [
+        "TEAM-004"
+      ]
     },
     {
       "id": "TEAM-006",
       "title": "Scheduled execution with approved quota",
-      "status": "blocked"
+      "status": "blocked",
+      "depends_on": [
+        "TEAM-004",
+        "TEAM-005"
+      ]
     }
   ]
 }
