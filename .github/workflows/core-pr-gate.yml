@@ -35,9 +35,17 @@ jobs:
           set -euo pipefail
           repo=rosaalibaba20-creator/baios-core
           if [[ "$DRY_RUN" == "true" ]]; then
-            gh api "repos/$repo/actions/runs?per_page=1" --jq '.total_count' >/dev/null
-            gh api "repos/$repo/pulls?per_page=1" --jq 'length' >/dev/null
-            gh api "repos/$repo/commits/main" --jq '.sha' >/dev/null
+            failed=0
+            for endpoint in "actions/runs?per_page=1" "pulls?per_page=1" "commits/main"; do
+              echo "Testing $endpoint"
+              if gh api "repos/$repo/$endpoint" --silent; then
+                echo "PASS: $endpoint"
+              else
+                echo "FAIL: $endpoint"
+                failed=1
+              fi
+            done
+            if [[ "$failed" != 0 ]]; then exit 1; fi
             echo "PASS: Actions, pull requests and contents read access" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
