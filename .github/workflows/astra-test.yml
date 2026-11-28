@@ -1,4 +1,4 @@
-name: Astra API smoke test
+name: GPT Charity SOL smoke test
 on:
   workflow_dispatch:
   push:
@@ -26,7 +26,7 @@ jobs:
           work="$(mktemp -d)"
           trap 'rm -rf "$CODEX_HOME" "$work"' EXIT
           cat > "$CODEX_HOME/config.toml" <<'EOF'
-          model = "gpt-6-astra"
+          model = "gpt-6.1-sol"
           model_provider = "xingchi"
           approval_policy = "never"
           sandbox_mode = "read-only"
