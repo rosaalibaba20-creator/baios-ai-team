@@ -19,7 +19,7 @@ def run_checks(root):
         except (OSError, subprocess.TimeoutExpired):
             return name, {"status": "failed", "exit_code": None}
     with ThreadPoolExecutor(max_workers=2) as pool:
-        return dict(pool.map(run, checks))
+        return dict(pool.map(run, checks.items()))
 
 if __name__ == "__main__":
     import json
