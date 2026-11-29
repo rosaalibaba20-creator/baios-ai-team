@@ -18,7 +18,7 @@ on:
       - 'state/scheduled-missions.json'
       - 'state/product-roadmap-backlog.json'
   schedule:
-    - cron: '17,37,57 * * * *'
+    - cron: '11,31,51 * * * *'
   workflow_dispatch:
 
 permissions:
