@@ -17,6 +17,9 @@ class EngineeringCycleTests(unittest.TestCase):
         self.assertEqual(advance_engineering(*args), "awaiting_core_branch")
         self.assertEqual(generate.call_count, 2)
         publisher.publish_manifest.assert_not_called()
+        self.assertEqual(advance_engineering(*args), "awaiting_security_review")
+        publisher.publish_manifest.assert_not_called()
+        task["publication_reviewed"] = True
         publisher.publish_manifest.return_value = {"head": "head", "branch": "branch", "pr": 1, "url": "url"}
         self.assertEqual(advance_engineering(*args), "awaiting_ci")
         publisher.observe_ci.return_value = ("passed", "ci")
