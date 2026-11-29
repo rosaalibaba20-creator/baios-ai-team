@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from github_missions import CorePublisher, GitHub, GitHubLedger
-from scheduled_engine import OWNER, candidate_path, parse_queue, render, validate
+from scheduled_engine import OWNER, candidate_path, expand_queue, parse_queue, render, validate
 
 
 def relay(queue, ledger, publisher, core):
@@ -39,7 +39,7 @@ def main():
     ledger = GitHubLedger(team, workflow_sha=None)
     ledger.load()
     queue_file = team.request("contents/state/scheduled-missions.json?ref=main")
-    queue = parse_queue(json.loads(base64.b64decode(queue_file["content"])))
+    queue = expand_queue(parse_queue(json.loads(base64.b64decode(queue_file["content"]))))
     mission, head = relay(queue, ledger, CorePublisher(core), Path(sys.argv[1]).resolve())
     summary = f"Staged {mission} at {head}" if mission else "No Core candidate awaiting staging"
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
