@@ -14,10 +14,11 @@ The first two missions add regression coverage for Customer Club input boundarie
   completed candidate is reused after an interruption. A stopped generation
   with no saved candidate is marked interrupted. A new queue entry can
   authorize another attempt. Keep the state branch available to the workflow.
-- The workflow uses the existing read credential for the Core checkout and
-  the environment's Core credential for candidate branches, Draft PRs and
-  CI inspection. The latter needs Contents and Pull requests write access and
-  Actions read access in Core. Provider access uses the existing SOL credential.
+- The team workflow uses the existing read credential for the Core checkout
+  and the environment's Core credential for Draft PRs and CI inspection.
+  Core's staging workflow revalidates the saved data and creates candidate
+  branches with its own repository token. Provider access uses the existing
+  SOL credential in the team workflow.
 - Exact-head memory and PostgreSQL jobs control succession. PostgreSQL CI
   also runs the Chromium rehearsal. The engine publishes drafts and records
   CI. A maintainer reviews and merges changes.

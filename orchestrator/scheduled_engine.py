@@ -39,8 +39,7 @@ SEEDS = {
 }
 
 
-def mission_queue(path):
-    queue = json.loads(path.read_text())
+def parse_queue(queue):
     seen = set()
     for task in queue:
         mission = task["id"]
@@ -128,7 +127,8 @@ def render(cases):
 
 
 def validate(cases, profile, core):
-    if not 5 <= len(cases) <= 24 or any(not eligible(raw, profile) for raw in cases):
+    if (not isinstance(cases, list) or not 5 <= len(cases) <= 24
+            or any(not eligible(raw, profile) for raw in cases)):
         return False, "Return eligible cases including at least two distinct variants"
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "test_candidate.py"
@@ -141,8 +141,13 @@ def validate(cases, profile, core):
     return (True, "") if result.returncode == 0 else (False, "Cases did not match the defined mobile contract")
 
 
+def candidate_path(mission):
+    return f"tests/tests/test_baios_{mission.lower().replace('-', '_')}.py"
+
+
 def advance(queue, ledger, publisher, owner, core, base,
             generate=generated_cases, verify=validate):
+    completed = None
     for task in queue:
         mission, profile = task["id"], task["profile"]
         record = ledger.records.get(mission, {})
@@ -155,7 +160,9 @@ def advance(queue, ledger, publisher, owner, core, base,
             if status == "awaiting_ci":
                 return mission, status, record["url"]
             if updated != record:
-                return mission, status, url or record["url"]
+                if status != "passed":
+                    return mission, status, url or record["url"]
+                completed = mission, status, url or record["url"]
             continue
         if state == "generating":
             if not ledger.previous_finished(*record["owner"]):
@@ -165,8 +172,9 @@ def advance(queue, ledger, publisher, owner, core, base,
         if state == "generated":
             cases = record["cases"]
             # Keep the tested base even if main advances between a write and its acknowledgement.
-            path = f"tests/tests/test_baios_{mission.lower().replace('-', '_')}.py"
-            proposal = publisher.publish(mission, record["base"], path, render(cases))
+            proposal = publisher.publish(mission, record["base"], candidate_path(mission), render(cases))
+            if proposal is None:
+                return mission, "awaiting_core_branch", None
             ledger.save(mission, {**record, **proposal, "state": "awaiting_ci"})
             return mission, "awaiting_ci", proposal["url"]
         if state:
@@ -193,7 +201,7 @@ def advance(queue, ledger, publisher, owner, core, base,
             return mission, "validation_failed", None
         # The durable checkpoint is written before making any Core write.
         return advance([task], ledger, publisher, owner, core, base, generate, verify)
-    return None, "idle", None
+    return completed or (None, "idle", None)
 
 
 def main():
@@ -205,7 +213,8 @@ def main():
     ledger = GitHubLedger(team_api, os.environ["GITHUB_SHA"])
     ledger.load()
     owner = [int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])]
-    queue = mission_queue(Path(__file__).resolve().parents[1] / "state/scheduled-missions.json")
+    queue_path = Path(__file__).resolve().parents[1] / "state/scheduled-missions.json"
+    queue = parse_queue(json.loads(queue_path.read_text(encoding="utf-8")))
     mission, state, url = advance(queue, ledger, CorePublisher(core_api), owner, core, base)
     summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
     print(summary)

@@ -11,6 +11,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/autonomous-engine.yml'
+      - 'orchestrator/scheduled_engine.py'
+      - 'orchestrator/github_missions.py'
       - 'state/scheduled-missions.json'
   schedule:
     - cron: '17,37,57 * * * *'
