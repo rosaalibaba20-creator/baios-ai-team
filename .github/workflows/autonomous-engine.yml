@@ -1,0 +1,61 @@
+name: BAIOS Autonomous Engine
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/autonomous-engine.yml'
+      - 'orchestrator/**'
+      - 'state/scheduled-missions.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/autonomous-engine.yml'
+      - 'state/scheduled-missions.json'
+  schedule:
+    - cron: '17,37,57 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s orchestrator -v
+
+  cycle:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    concurrency:
+      group: baios-autonomous-engine
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    environment: baios-core-pr
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: rosaalibaba20-creator/baios-core
+          ref: main
+          path: core
+          token: ${{ secrets.BAIOS_CORE_READ_TOKEN }}
+          persist-credentials: false
+      - run: npm install --global @openai/codex
+      - name: Advance the durable mission queue
+        env:
+          TEAM_TOKEN: ${{ github.token }}
+          BAIOS_CORE_PR_TOKEN: ${{ secrets.BAIOS_CORE_PR_TOKEN }}
+          ASTRA_API_KEY: ${{ secrets.ASTRA_API_KEY }}
+        run: python3 orchestrator/scheduled_engine.py core

@@ -1,0 +1,143 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+from github_missions import CorePublisher, GitHubLedger
+from scheduled_engine import advance, generated_cases, render, validate
+
+
+TASK = {"id": "CORE-CLUB-BOUNDARY-001", "profile": "outer_whitespace", "after": None}
+SECOND = {"id": "CORE-CLUB-BOUNDARY-002", "profile": "unsupported_unicode", "after": TASK["id"]}
+PROPOSAL = {"head": "head", "branch": "agent/auto-example", "pr": 108, "url": "url"}
+
+
+class MemoryLedger:
+    def __init__(self):
+        self.records = {}
+        self.previous_finished = Mock(return_value=True)
+
+    def save(self, mission, record):
+        self.records[mission] = record
+
+
+class ScheduledEngineTests(unittest.TestCase):
+    def setUp(self):
+        self.ledger = MemoryLedger()
+        self.publisher = Mock()
+        self.publisher.publish.return_value = PROPOSAL
+        self.generator = Mock(return_value=["\t09000000071", "09000\t000071"])
+        self.verifier = Mock(return_value=(True, ""))
+        self.owner = [123, 1]
+
+    def cycle(self, base="base"):
+        return advance(
+            [TASK, SECOND], self.ledger, self.publisher, self.owner, Path("."), base,
+            self.generator, self.verifier,
+        )
+
+    def test_four_roles_supply_data_only(self):
+        def provider(prompt, **kwargs):
+            self.assertIn("data only", prompt)
+            return json.dumps(["\t09000000071", "09000\t000071", "print('invalid')"])
+
+        fake = Mock(side_effect=provider)
+        cases = generated_cases(TASK, "", fake)
+        self.assertEqual(fake.call_count, 4)
+        self.assertEqual(len({item.kwargs["call_id"] for item in fake.call_args_list}), 4)
+        self.assertIn("\t09000000071", cases)
+        self.assertNotIn("print", render(cases))
+
+    def test_real_candidate_test_runs_against_checked_out_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            core = Path(directory)
+            membership = core / "src/domains/customer_club/membership.py"
+            membership.parent.mkdir(parents=True)
+            membership.write_text(
+                "def normalize_mobile(value):\n"
+                "    value = value.strip()\n"
+                "    if len(value) != 11 or not value.isascii() or not value.isdecimal():\n"
+                "        raise ValueError('invalid')\n"
+                "    return '+98' + value[1:]\n"
+            )
+            cases = ["\t09000000071", "09000\t000071", "\n09000000072",
+                     "090000 00072", " 09000000073 "]
+            self.assertTrue(validate(cases, TASK["profile"], core)[0])
+            membership.write_text("def normalize_mobile(value):\n    return value\n")
+            self.assertFalse(validate(cases, TASK["profile"], core)[0])
+
+    def test_resume_after_publication_failure_without_repeat_generation(self):
+        self.publisher.publish.side_effect = [RuntimeError("temporary outage"), PROPOSAL]
+        with self.assertRaisesRegex(RuntimeError, "outage"):
+            self.cycle()
+        self.assertEqual(self.ledger.records[TASK["id"]]["state"], "generated")
+        self.assertEqual(self.cycle("new-main"), (TASK["id"], "awaiting_ci", "url"))
+        self.generator.assert_called_once()
+        self.assertEqual(self.publisher.publish.call_args.args[1], "base")
+        self.publisher.observe_ci.return_value = ("passed", "ci")
+        self.assertEqual(self.cycle(), (TASK["id"], "passed", "ci"))
+        self.publisher.publish.side_effect = None
+        self.assertEqual(self.cycle(), (SECOND["id"], "awaiting_ci", "url"))
+
+    def test_interrupted_owner_is_not_reissued(self):
+        self.ledger.records[TASK["id"]] = {"state": "generating", "owner": [121, 1]}
+        self.ledger.previous_finished.return_value = False
+        self.assertEqual(self.cycle()[1], "busy")
+        self.ledger.previous_finished.return_value = True
+        self.assertEqual(self.cycle()[1], "interrupted")
+        self.assertEqual(self.cycle()[1], "idle")
+        self.generator.assert_not_called()
+
+    def test_invalid_output_retries_then_blocks_successor(self):
+        self.verifier.return_value = False, "invalid"
+        self.assertEqual(self.cycle()[1], "validation_failed")
+        self.assertEqual(self.generator.call_count, 2)
+        self.assertEqual(self.cycle()[1], "idle")
+        self.publisher.publish.assert_not_called()
+
+
+class GitHubMissionsTests(unittest.TestCase):
+    def test_ledger_passes_blob_sha_to_optimistic_write(self):
+        api = Mock()
+        api.request.side_effect = [
+            {"object": {"sha": "ref"}},
+            {"sha": "old-blob", "content": "e30="},
+            {"content": {"sha": "new-blob"}},
+        ]
+        ledger = GitHubLedger(api, "workflow")
+        ledger.load()
+        ledger.save("m", {"state": "generating"})
+        self.assertEqual(api.request.call_args.kwargs["data"]["sha"], "old-blob")
+        self.assertEqual(ledger.blob_sha, "new-blob")
+
+    def test_publisher_reuses_exact_branch_and_pull_after_restart(self):
+        api = Mock(repository="owner/core")
+        api.request.side_effect = [
+            {"object": {"sha": "head"}},
+            [{"head": {"sha": "head"}, "number": 108, "html_url": "url"}],
+        ]
+        publisher = CorePublisher(api)
+        publisher.verify_candidate = Mock()
+        result = publisher.publish("MISSION", "base", "test.py", "fixture")
+        publisher.verify_candidate.assert_called_once_with("head", "base", "test.py", "fixture")
+        self.assertEqual(result["pr"], 108)
+        self.assertTrue(all("method" not in call.kwargs for call in api.request.call_args_list))
+
+    def test_ci_requires_both_jobs_and_exact_candidate(self):
+        run = {
+            "path": CorePublisher.WORKFLOW, "head_branch": PROPOSAL["branch"],
+            "head_sha": PROPOSAL["head"], "pull_requests": [{"number": 108}],
+            "status": "completed", "conclusion": "success", "run_number": 1,
+            "run_attempt": 1, "id": 442, "html_url": "ci",
+        }
+        for jobs in ({"Memory tests"}, CorePublisher.JOBS):
+            with self.subTest(jobs=jobs):
+                api = Mock()
+                api.request.side_effect = [
+                    {"head": {"sha": "head"}, "state": "open"},
+                    {"workflow_runs": [dict(run, head_sha="other"), run]},
+                    {"jobs": [{"name": job, "conclusion": "success"} for job in jobs]},
+                ]
+                state, _ = CorePublisher(api).observe_ci(PROPOSAL)
+                self.assertEqual(state, "passed" if jobs == CorePublisher.JOBS else "ci_failed")

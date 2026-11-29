@@ -1,0 +1,4 @@
+[
+  {"id": "CORE-CLUB-BOUNDARY-001", "profile": "outer_whitespace", "after": null},
+  {"id": "CORE-CLUB-BOUNDARY-002", "profile": "unsupported_unicode", "after": "CORE-CLUB-BOUNDARY-001"}
+]
