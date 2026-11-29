@@ -185,3 +185,27 @@ class ExpandedQueueTests(unittest.TestCase):
                          Mock(return_value=["fixture"]), Mock(return_value=(True, "")))
         self.assertEqual(result[0], queue[2]["id"])
         self.assertEqual(result[1], "awaiting_ci")
+
+
+class DerivedQueueTests(unittest.TestCase):
+    def test_missing_profiles_are_added_once_with_stable_ids(self):
+        from scheduled_engine import expand_queue, PROFILES
+        initial = [TASK, SECOND]
+        expanded = expand_queue(initial)
+        self.assertEqual(expanded[:2], initial)
+        self.assertEqual({task["profile"] for task in expanded}, set(PROFILES))
+        self.assertEqual(expand_queue(expanded), expanded)
+        self.assertEqual(expand_queue(initial), expanded)
+
+    def test_pending_ci_does_not_block_independent_work(self):
+        from scheduled_engine import expand_queue
+        queue = expand_queue([TASK, SECOND])
+        ledger = MemoryLedger()
+        ledger.records[TASK["id"]] = {**PROPOSAL, "state": "awaiting_ci"}
+        publisher = Mock()
+        publisher.observe_ci.return_value = ("awaiting_ci", "ci")
+        publisher.publish.return_value = PROPOSAL
+        result = advance(queue, ledger, publisher, [123, 1], Path("."), "base",
+                         Mock(return_value=["fixture"]), Mock(return_value=(True, "")))
+        self.assertEqual(result[0], queue[2]["id"])
+        self.assertEqual(result[1], "awaiting_ci")
