@@ -6,7 +6,7 @@
   "tasks": [
     {
       "id": "CORE-CLUB-001",
-      "status": "pending",
+      "status": "audit_required",
       "title": "Audit existing customer club implementation and identify smallest missing behavior",
       "acceptance": [
         "Inspect main source and existing tests locally",
@@ -14,11 +14,16 @@
         "Preserve insurance implementation",
         "Use separate branch and draft PR"
       ],
-      "disclosure": "reviewed_redacted_excerpt_only"
+      "disclosure": "reviewed_redacted_excerpt_only",
+      "evidence": {
+        "merged_pr": 107,
+        "merge_sha": "4934c827dfc76427f8270b814102098868a33811",
+        "scope": "mobile normalization regression only"
+      }
     },
     {
       "id": "CORE-CLUB-002",
-      "status": "pending",
+      "status": "verify_existing_before_implementation",
       "depends_on": [
         "CORE-CLUB-001"
       ],
@@ -32,7 +37,7 @@
     },
     {
       "id": "CORE-CLUB-003",
-      "status": "pending",
+      "status": "verify_existing_before_implementation",
       "depends_on": [
         "CORE-CLUB-002"
       ],
@@ -40,7 +45,7 @@
     },
     {
       "id": "CORE-CLUB-004",
-      "status": "pending",
+      "status": "verify_existing_before_implementation",
       "depends_on": [
         "CORE-CLUB-003"
       ],
