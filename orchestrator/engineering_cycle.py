@@ -1,4 +1,5 @@
 """Bounded engineering cycle; publication follows durable validation checkpoint."""
+import subprocess
 from engineering_generator import generate_patch
 from isolated_validation import validate_isolated
 
@@ -34,7 +35,7 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
         try:
             changes = generate(task["spec"] + feedback, paths, f"{mission}-{attempt}")
             ok, _ = validate(core, changes, paths, image)
-        except (ValueError, SyntaxError):
+        except (ValueError, SyntaxError, subprocess.TimeoutExpired, OSError):
             ok = False
         if ok:
             ledger.save(mission, {**started, "state": "generated", "changes": changes})
