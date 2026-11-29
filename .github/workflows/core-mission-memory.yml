@@ -3,38 +3,29 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    paths: [orchestrator/core_inventory.py, .github/workflows/core-mission-memory.yml]
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: baios-core-mission-memory
   cancel-in-progress: false
 jobs:
   inventory:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/agent/phase-nine-budget') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'agent/phase-nine-budget')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: agent/phase-nine-budget
+          persist-credentials: false
       - uses: actions/checkout@v5
         with:
           repository: rosaalibaba20-creator/baios-core
           ref: main
-          token: ${{ secrets.BAIOS_CORE_PR_TOKEN }}
           path: core
           persist-credentials: false
-      - name: Record actual Core inventory
-        run: python3 orchestrator/core_inventory.py core state/core-memory/CORE-CLUB-001.json
-      - name: Persist shared memory
-        run: |
-          git config user.name "BAIOS memory bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state/core-memory/CORE-CLUB-001.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Record Core mission inventory"
-            git push origin HEAD:refs/heads/agent/phase-nine-budget
-          fi
+      - run: python3 orchestrator/core_inventory.py core state/core-memory/CORE-CLUB-001.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-inventory
+          path: state/core-memory/CORE-CLUB-001.json
+          if-no-files-found: error
