@@ -11,5 +11,6 @@
   "total_limit_cents": 29963,
   "priority": "maximum_throughput",
   "auto_merge": false,
-  "live_execution_enabled": false
+  "live_execution_enabled": false,
+  "cost_policy": "owner_authorized_no_per_call_cost_gate"
 }
