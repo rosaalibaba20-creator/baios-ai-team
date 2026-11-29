@@ -53,6 +53,19 @@ def parse_queue(queue):
     return queue
 
 
+def expand_queue(queue):
+    """Derive stable, independent missions from the approved regression catalog."""
+    result = list(queue)
+    represented = {task["profile"] for task in result}
+    for profile in sorted(PROFILES):
+        if profile not in represented:
+            result.append({
+                "id": "CORE-CLUB-AUTO-" + profile.upper().replace("_", "-"),
+                "profile": profile, "after": None,
+            })
+    return parse_queue(result)
+
+
 def eligible(raw, profile):
     if (type(raw) is not str or not 1 <= len(raw) <= 32 or not ALLOWED_CASE.fullmatch(raw)
             or not any(c.isdecimal() for c in raw)):
@@ -227,7 +240,7 @@ def main():
     ledger.load()
     owner = [int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])]
     queue_path = Path(__file__).resolve().parents[1] / "state/scheduled-missions.json"
-    queue = parse_queue(json.loads(queue_path.read_text(encoding="utf-8")))
+    queue = expand_queue(parse_queue(json.loads(queue_path.read_text(encoding="utf-8"))))
     mission, state, url = advance(queue, ledger, CorePublisher(core_api), owner, core, base)
     summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
     print(summary)
