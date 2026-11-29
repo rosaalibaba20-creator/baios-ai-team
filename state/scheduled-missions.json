@@ -1,4 +1,32 @@
 [
-  {"id": "CORE-CLUB-BOUNDARY-001", "profile": "outer_whitespace", "after": null},
-  {"id": "CORE-CLUB-BOUNDARY-002", "profile": "unsupported_unicode", "after": "CORE-CLUB-BOUNDARY-001"}
+  {
+    "id": "CORE-CLUB-BOUNDARY-001",
+    "profile": "outer_whitespace",
+    "after": null
+  },
+  {
+    "id": "CORE-CLUB-BOUNDARY-002",
+    "profile": "unsupported_unicode",
+    "after": "CORE-CLUB-BOUNDARY-001"
+  },
+  {
+    "id": "CORE-CLUB-LENGTH-BOUNDARY",
+    "profile": "length_boundary",
+    "after": null
+  },
+  {
+    "id": "CORE-CLUB-PREFIX-BOUNDARY",
+    "profile": "prefix_boundary",
+    "after": null
+  },
+  {
+    "id": "CORE-CLUB-SEPARATOR-BOUNDARY",
+    "profile": "separator_boundary",
+    "after": null
+  },
+  {
+    "id": "CORE-CLUB-PERSIAN-MIXED",
+    "profile": "persian_mixed",
+    "after": null
+  }
 ]
