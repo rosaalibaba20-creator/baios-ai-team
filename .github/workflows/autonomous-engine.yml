@@ -33,6 +33,23 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s orchestrator -v
+      - name: Real isolated container smoke test
+        run: |
+          docker pull python:3.12-slim
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          export IMAGE
+          PYTHONPATH=orchestrator python3 - <<'PY'
+          import os, tempfile
+          from pathlib import Path
+          from isolated_validation import validate_isolated
+          with tempfile.TemporaryDirectory() as tmp:
+              core = Path(tmp)
+              (core / "src").mkdir()
+              (core / "tests").mkdir()
+              path = "tests/tests/test_baios_engineering_smoke.py"
+              code = "import unittest\nclass Smoke(unittest.TestCase):\n def test_ok(self): self.assertEqual(2+2,4)\n"
+              assert validate_isolated(core, {path: code}, {path}, os.environ["IMAGE"])[0]
+          PY
 
   cycle:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -59,15 +76,13 @@ jobs:
           persist-credentials: false
       - run: npm install --global @openai/codex
       - name: Prepare pinned engineering image
-        if: vars.BAIOS_ENGINEERING_IMAGE != ''
-        env:
-          IMAGE: ${{ vars.BAIOS_ENGINEERING_IMAGE }}
         run: |
+          docker pull python:3.12-slim
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
           [[ "$IMAGE" =~ ^python@sha256:[0-9a-f]{64}$ ]] || exit 1
-          docker pull "$IMAGE"
+          echo "BAIOS_ENGINEERING_IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Advance the durable mission queue
         env:
-          BAIOS_ENGINEERING_IMAGE: ${{ vars.BAIOS_ENGINEERING_IMAGE }}
           TEAM_TOKEN: ${{ github.token }}
           BAIOS_CORE_PR_TOKEN: ${{ secrets.BAIOS_CORE_PR_TOKEN }}
           ASTRA_API_KEY: ${{ secrets.ASTRA_API_KEY }}
