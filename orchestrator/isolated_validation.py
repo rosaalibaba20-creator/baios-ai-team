@@ -1,5 +1,6 @@
 """Validate untrusted proposals in a disposable, network-disabled container."""
 import shutil
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -7,10 +8,13 @@ from patch_manifest import validate_manifest
 
 def validate_isolated(core, changes, allowed_paths, image, runner=subprocess.run):
     validate_manifest(changes, allowed_paths)
-    if not image.startswith("python@sha256:") or len(image) != len("python@sha256:") + 64:
+    if not re.fullmatch(r"python@sha256:[0-9a-f]{64}", image):
         raise ValueError("A pinned Python image is required")
     with tempfile.TemporaryDirectory() as tmp:
         workspace = Path(tmp) / "core"
+        for root in (core / "src", core / "tests"):
+            if root.is_symlink() or any(p.is_symlink() for p in root.rglob("*")):
+                raise ValueError("Symlinks are not allowed in validation inputs")
         shutil.copytree(core / "src", workspace / "src", symlinks=False)
         shutil.copytree(core / "tests", workspace / "tests", symlinks=False)
         for path, content in changes.items():
