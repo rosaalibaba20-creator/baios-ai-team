@@ -43,6 +43,8 @@ def relay_engineering(backlog, ledger, publisher, core, image):
         record = ledger.records.get(mission, {})
         if record.get("state") != "generated":
             continue
+        if task.get("publication_reviewed") is not True:
+            continue
         base = record["base"]
         if not re.fullmatch(r"[a-f0-9]{40}", base):
             raise ValueError("Invalid Core base")
