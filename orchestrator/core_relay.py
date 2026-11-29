@@ -60,7 +60,8 @@ def relay_engineering(backlog, ledger, publisher, core, image):
 
 
 def main():
-    team = GitHub(f"{OWNER}/baios-ai-team", None, public_read=True)
+    token = os.environ.get("BAIOS_TEAM_READ_TOKEN") or os.environ["CORE_TOKEN"]
+    team = GitHub(f"{OWNER}/baios-ai-team", token)
     core = GitHub(f"{OWNER}/baios-core", os.environ["CORE_TOKEN"])
     ledger = GitHubLedger(team, workflow_sha=None)
     ledger.load()
