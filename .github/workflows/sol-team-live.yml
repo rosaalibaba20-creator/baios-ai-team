@@ -1,8 +1,8 @@
 name: BAIOS SOL parallel live smoke
 on:
-  push:
-    branches: [agent/phase-nine-budget]
-    paths: [orchestrator/sol_team.py, .github/workflows/sol-team-live.yml]
+  pull_request:
+    branches: [main]
+    paths: [orchestrator/sol_team.py, orchestrator/sol_adapter.py, .github/workflows/sol-team-live.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   smoke:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/agent/phase-nine-budget' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'agent/phase-nine-budget'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
