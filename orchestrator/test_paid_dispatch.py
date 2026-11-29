@@ -31,3 +31,28 @@ class DispatchTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 dispatch(path, "second", 1, lambda: self.fail("Over budget"),
                          verified_provider_cap=True)
+
+    def test_parallel_dispatch_invokes_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, Lock
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "budget.db"
+            barrier = Barrier(8)
+            lock = Lock()
+            calls = []
+            def invoke():
+                with lock:
+                    calls.append(1)
+                return "ok"
+            def worker(_):
+                barrier.wait(timeout=10)
+                try:
+                    return dispatch(path, "shared", 100, invoke,
+                                    verified_provider_cap=True)
+                except RuntimeError:
+                    return "blocked"
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(worker, range(8)))
+            self.assertEqual(results.count("ok"), 1)
+            self.assertEqual(results.count("blocked"), 7)
+            self.assertEqual(calls, [1])
