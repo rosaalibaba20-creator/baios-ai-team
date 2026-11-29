@@ -23,3 +23,26 @@ class IsolatedValidationTests(unittest.TestCase):
         path = "tests/tests/test_example.py"
         with self.assertRaises(ValueError):
             validate_isolated(Path("."), {path: "x=1"}, {path}, "python@sha256:" + "z"*64)
+
+    def test_candidate_success_cannot_replace_acceptance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            core = Path(tmp)
+            (core / "src").mkdir()
+            (core / "tests").mkdir()
+            path = "src/domains/customer_club/report_summary.py"
+            changes = {path: "def summarize_counts(a,b): return {}"}
+            runner = Mock(side_effect=[
+                Mock(returncode=0, stderr=b"Ran 1 test"),
+                Mock(returncode=1, stdout=b""),
+            ])
+            self.assertFalse(validate_isolated(core, changes, {path}, "python@sha256:" + "a"*64, runner)[0])
+            self.assertEqual(runner.call_count, 2)
+
+    def test_unrecognized_source_mission_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            core = Path(tmp)
+            (core / "src").mkdir()
+            (core / "tests").mkdir()
+            path = "src/domains/customer_club/other.py"
+            runner = Mock(return_value=Mock(returncode=0, stderr=b"Ran 1 test"))
+            self.assertFalse(validate_isolated(core, {path: "x=1"}, {path}, "python@sha256:" + "a"*64, runner)[0])
