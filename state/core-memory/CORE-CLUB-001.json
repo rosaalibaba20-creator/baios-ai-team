@@ -1,7 +1,7 @@
 {
   "mission": "CORE-CLUB-001",
   "status": "inventory_complete",
-  "core_sha": "1c65740bcb8a17959704335477bc71da9e244499",
+  "core_sha": "4934c827dfc76427f8270b814102098868a33811",
   "paths": [
     "docs/CUSTOMER_CLUB_PILOT_RUNBOOK_FA.md",
     "src/application/use_cases/customer_club.py",
@@ -17,7 +17,8 @@
     "src/presentation/customer_club_ui.py",
     "tests/browser/customer_club.cjs",
     "tests/browser/customer_club_browser.py",
-    "tests/tests/test_customer_club.py"
+    "tests/tests/test_customer_club.py",
+    "tests/tests/test_customer_club_mobile_normalization.py"
   ],
   "source_sent_to_provider": false,
   "implementation_verified": false
