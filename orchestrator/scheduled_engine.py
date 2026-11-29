@@ -38,7 +38,7 @@ SEEDS = {
     "outer_whitespace": ("\t۰۹۰۰۰۰۰۰۰۰۱\n", "\u00a0+989000000001 ", "0900\t0000001"),
     "unsupported_unicode": ("0900000000١", "+98900000000１", "09\u200b000000001", "+۹۸۹۰\u200c۰۰۰۰۰۰۰۱"),
 }
-SEEDS.update({"length_boundary":["0900000000","090000000000","+9890000000","+989000000000"],"prefix_boundary":["98900000001","+980900000001","00989000000001","08000000001"],"separator_boundary":["0900-0000001","+98900-0000001","09+000000001","++989000000001"],"persian_mixed":["۰9000000001","+۹۸9000000001","090۰۰۰۰۰۰۰۱"]})
+SEEDS.update({"length_boundary":["0900000000","090000000000","+9890000000","+9890000000000"],"prefix_boundary":["98900000001","+980900000001","00989000000001","08000000001"],"separator_boundary":["0900-0000001","+98900-0000001","09+000000001","++989000000001"],"persian_mixed":["۰9000000001","+۹۸9000000001","090۰۰۰۰۰۰۰۱"]})
 
 
 def parse_queue(queue):
@@ -158,6 +158,7 @@ def candidate_path(mission):
 def advance(queue, ledger, publisher, owner, core, base,
             generate=generated_cases, verify=validate):
     completed = None
+    waiting = None
     for task in queue:
         mission, profile = task["id"], task["profile"]
         record = ledger.records.get(mission, {})
@@ -168,10 +169,12 @@ def advance(queue, ledger, publisher, owner, core, base,
             if updated != record:
                 ledger.save(mission, updated)
             if status == "awaiting_ci":
-                return mission, status, record["url"]
+                waiting = waiting or (mission, status, record["url"])
+                continue
             if updated != record:
                 if status != "passed":
-                    return mission, status, url or record["url"]
+                    waiting = waiting or (mission, status, url or record["url"])
+                    continue
                 completed = mission, status, url or record["url"]
             continue
         if state == "generating":
@@ -211,7 +214,7 @@ def advance(queue, ledger, publisher, owner, core, base,
             return mission, "validation_failed", None
         # The durable checkpoint is written before making any Core write.
         return advance([task], ledger, publisher, owner, core, base, generate, verify)
-    return completed or (None, "idle", None)
+    return waiting or completed or (None, "idle", None)
 
 
 def main():
