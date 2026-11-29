@@ -14,24 +14,28 @@ class GitHubError(RuntimeError):
 
 
 class GitHub:
-    def __init__(self, repository, token):
-        if not token:
+    def __init__(self, repository, token, *, public_read=False):
+        if not token and not public_read:
             raise ValueError(f"GitHub credential unavailable for {repository}")
         self.prefix = f"https://api.github.com/repos/{repository}/"
         self.repository = repository
         self.token = token
 
     def request(self, path, *, method="GET", data=None, missing=False):
+        if not self.token and method != "GET":
+            raise ValueError("A public reader cannot write to GitHub")
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
         request = Request(
             self.prefix + path,
             data=json.dumps(data).encode() if data is not None else None,
             method=method,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "Authorization": f"Bearer {self.token}",
-                "Content-Type": "application/json",
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
+            headers=headers,
         )
         try:
             with urlopen(request, timeout=20) as response:
@@ -91,7 +95,7 @@ class CorePublisher:
     def __init__(self, api):
         self.api = api
 
-    def publish(self, mission, base, path, content):
+    def prepare(self, mission, base, path, content):
         branch = f"agent/auto-{mission.lower()}"
         ref = f"git/ref/heads/{branch}"
         existing = self.api.request(ref, missing=True)
@@ -109,6 +113,15 @@ class CorePublisher:
             existing = self.api.request("git/refs", method="POST", data={
                 "ref": f"refs/heads/{branch}", "sha": commit["sha"],
             })
+        head = existing["object"]["sha"]
+        self.verify_candidate(head, base, path, content)
+        return head
+
+    def publish(self, mission, base, path, content):
+        branch = f"agent/auto-{mission.lower()}"
+        existing = self.api.request(f"git/ref/heads/{branch}", missing=True)
+        if existing is None:
+            return None
         head = existing["object"]["sha"]
         self.verify_candidate(head, base, path, content)
         query = urlencode({"state": "all", "head": f"{self.api.repository.split('/')[0]}:{branch}", "base": "main"})

@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
+from unittest.mock import patch
 
+from core_relay import relay
 from github_missions import CorePublisher, GitHubLedger
 from scheduled_engine import advance, generated_cases, render, validate
 
@@ -95,6 +97,23 @@ class ScheduledEngineTests(unittest.TestCase):
         self.assertEqual(self.generator.call_count, 2)
         self.assertEqual(self.cycle()[1], "idle")
         self.publisher.publish.assert_not_called()
+
+    def test_waits_for_native_core_branch_without_new_generation(self):
+        self.publisher.publish.return_value = None
+        self.assertEqual(self.cycle()[1], "awaiting_core_branch")
+        self.assertEqual(self.cycle()[1], "awaiting_core_branch")
+        self.generator.assert_called_once()
+
+    def test_relay_revalidates_against_the_saved_base(self):
+        base = "a" * 40
+        cases = [" 09000000071 "]
+        self.ledger.records[TASK["id"]] = {"state": "generated", "base": base, "cases": cases}
+        self.publisher.prepare.return_value = "branch-head"
+        with patch("core_relay.subprocess.run") as git, patch("core_relay.validate", return_value=(True, "")) as verify:
+            self.assertEqual(relay([TASK], self.ledger, self.publisher, Path(".")), (TASK["id"], "branch-head"))
+        self.assertEqual(git.call_args_list[0].args[0], ["git", "merge-base", "--is-ancestor", base, "refs/remotes/origin/main"])
+        verify.assert_called_once_with(cases, TASK["profile"], Path("."))
+        self.publisher.prepare.assert_called_once()
 
 
 class GitHubMissionsTests(unittest.TestCase):
