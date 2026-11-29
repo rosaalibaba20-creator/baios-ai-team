@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 
 from autonomous_engine import execute_mission
-from github_missions import CorePublisher, GitHub, GitHubLedger
+from github_missions import CorePublisher, EngineeringPublisher, GitHub, GitHubLedger
+from engineering_cycle import advance_engineering
 from role_batch import run_roles
 from roadmap_queue import load_backlog, select_roadmap
 from sol_adapter import execute_synthetic
@@ -246,7 +247,16 @@ def main():
     summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
     if state == "idle":
         backlog = load_backlog()
-        next_task = select_roadmap(backlog, ledger.records, set())
+        image = os.environ.get("BAIOS_ENGINEERING_IMAGE")
+        enabled = [t for t in backlog["missions"] if t.get("gate") == "engineering"
+                   and t.get("execution") == "enabled" and t.get("status") == "planned"]
+        pending = next((t for t in enabled if ledger.records.get(t["id"], {}).get("state")
+                        in {"generated", "generating", "awaiting_ci", "ci_failed"}), None)
+        next_task = pending or next((t for t in enabled if t["id"] not in ledger.records), None)
+        if image and next_task:
+            state = advance_engineering(next_task, ledger, EngineeringPublisher(core_api),
+                                        owner, core, base, image)
+            summary += f" · {next_task['id']}: {state}"
         planned = sum(m["status"] == "planned" for m in backlog["missions"])
         summary += f" · roadmap planned={planned}; executable={bool(next_task)}"
     print(summary)
