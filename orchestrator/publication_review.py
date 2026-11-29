@@ -51,4 +51,14 @@ class ReportSummaryTests(unittest.TestCase):
 def reviewed_manifest(changes):
     if set(changes) != {SOURCE, TEST} or not review_source(changes):
         return None
-    return {SOURCE: changes[SOURCE], TEST: TRUSTED_TEST}
+    # Public checkpoint: canonicalize syntax and reject arbitrary literal payloads.
+    tree = ast.parse(changes[SOURCE])
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant):
+            if type(node.value) is str and node.value not in {"new_members", "returning_members", "invalid", "Invalid counts", "Counts must be nonnegative integers"}:
+                return None
+            if type(node.value) is int and node.value != 0:
+                return None
+            if type(node.value) not in {str, int}:
+                return None
+    return {SOURCE: ast.unparse(tree) + "\n", TEST: TRUSTED_TEST}
