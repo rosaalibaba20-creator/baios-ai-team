@@ -78,9 +78,9 @@ class ScheduledEngineTests(unittest.TestCase):
         self.generator.assert_called_once()
         self.assertEqual(self.publisher.publish.call_args.args[1], "base")
         self.publisher.observe_ci.return_value = ("passed", "ci")
-        self.assertEqual(self.cycle(), (TASK["id"], "passed", "ci"))
         self.publisher.publish.side_effect = None
         self.assertEqual(self.cycle(), (SECOND["id"], "awaiting_ci", "url"))
+        self.assertEqual(self.ledger.records[TASK["id"]]["state"], "passed")
 
     def test_interrupted_owner_is_not_reissued(self):
         self.ledger.records[TASK["id"]] = {"state": "generating", "owner": [121, 1]}

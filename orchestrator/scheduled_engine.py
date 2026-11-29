@@ -147,6 +147,7 @@ def candidate_path(mission):
 
 def advance(queue, ledger, publisher, owner, core, base,
             generate=generated_cases, verify=validate):
+    completed = None
     for task in queue:
         mission, profile = task["id"], task["profile"]
         record = ledger.records.get(mission, {})
@@ -159,7 +160,9 @@ def advance(queue, ledger, publisher, owner, core, base,
             if status == "awaiting_ci":
                 return mission, status, record["url"]
             if updated != record:
-                return mission, status, url or record["url"]
+                if status != "passed":
+                    return mission, status, url or record["url"]
+                completed = mission, status, url or record["url"]
             continue
         if state == "generating":
             if not ledger.previous_finished(*record["owner"]):
@@ -198,7 +201,7 @@ def advance(queue, ledger, publisher, owner, core, base,
             return mission, "validation_failed", None
         # The durable checkpoint is written before making any Core write.
         return advance([task], ledger, publisher, owner, core, base, generate, verify)
-    return None, "idle", None
+    return completed or (None, "idle", None)
 
 
 def main():
