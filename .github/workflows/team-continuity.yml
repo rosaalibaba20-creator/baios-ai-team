@@ -8,13 +8,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   continuity:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/agent/phase-nine-budget'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: agent/phase-nine-budget
       - name: Execute and verify offline mission
         run: |
           set -euo pipefail
@@ -39,7 +39,7 @@ jobs:
           git add state dashboard.html
           if ! git diff --cached --quiet; then
             git commit -m "Persist offline mission state"
-            git push origin HEAD:main
+            git push origin HEAD:refs/heads/agent/phase-nine-budget
           fi
       - name: Check mission result
         run: |
