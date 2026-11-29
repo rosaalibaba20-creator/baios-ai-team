@@ -32,4 +32,31 @@ def validate_isolated(core, changes, allowed_paths, image, runner=subprocess.run
                          image, "python", "-m", "unittest", "discover", "-s", "tests/tests",
                          "-p", "test_baios_engineering_*.py"],
                         capture_output=True, timeout=120)
-        return (True, "") if result.returncode == 0 and b"Ran 0 tests" not in result.stderr else (False, "Isolated validation failed")
+        if result.returncode != 0 or b"Ran 0 tests" in result.stderr:
+            return False, "Isolated validation failed"
+        if "src/domains/customer_club/report_summary.py" in changes:
+            # Fixed acceptance cases maintained outside the generated manifest.
+            harness = """from domains.customer_club.report_summary import summarize_counts
+assert summarize_counts(0, 0) == {"new_members": 0, "returning_members": 0}
+assert summarize_counts(7, 3) == {"new_members": 7, "returning_members": 3}
+for a, b in [(-1, 0), (0, -1), (True, 0), (0, False), (1.5, 0), (0, "2"), (None, 0)]:
+    try:
+        summarize_counts(a, b)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid counts accepted")
+print("BAIOS_ACCEPTANCE_COMPLETED")
+"""
+            command = ["docker", "run", "--rm", "--pull=never", "--network=none",
+                       "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                       "--user=65534:65534", "--pids-limit=64", "--memory=512m", "--cpus=1",
+                       "--tmpfs=/tmp:rw,noexec,nosuid,size=64m",
+                       "-v", f"{workspace}:/work:ro", "-w", "/work",
+                       "-e", "PYTHONPATH=/work/src", "-e", "PYTHONDONTWRITEBYTECODE=1",
+                       image, "python", "-c", harness]
+            checked = runner(command, capture_output=True, timeout=120)
+            if checked.returncode != 0 or b"BAIOS_ACCEPTANCE_COMPLETED" not in checked.stdout:
+                return False, "Independent acceptance failed"
+        elif any(path.startswith("src/") for path in changes):
+            return False, "No independent acceptance harness for source mission"
+        return True, ""
