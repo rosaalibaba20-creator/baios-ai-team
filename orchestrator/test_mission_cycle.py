@@ -1,9 +1,11 @@
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
-from mission_cycle import cycle
+from mission_cycle import cycle, recover_interrupted
 from mission_ledger import MissionLedger
 
 class MissionCycleTests(unittest.TestCase):
@@ -36,3 +38,48 @@ class MissionCycleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cycle(self.queue, {}, root, "run-1", execute)
             execute.assert_not_called()
+
+    def test_recover_after_worker_exits_between_result_write_and_finish(self):
+        with tempfile.TemporaryDirectory() as root:
+            worker = """
+import json
+import os
+import sys
+from mission_cycle import cycle
+from mission_ledger import MissionLedger
+
+MissionLedger.finish = lambda *args: os._exit(17)
+directory, queue, roles = sys.argv[1:]
+cycle(json.loads(queue), {}, directory, 'original', lambda _: json.loads(roles))
+"""
+            exited = subprocess.run(
+                [sys.executable, "-c", worker, root, json.dumps(self.queue), json.dumps(self.roles)],
+                cwd=Path(__file__).resolve().parent,
+                timeout=10,
+            )
+            self.assertEqual(exited.returncode, 17)
+            ledger = MissionLedger(Path(root) / "missions.sqlite")
+            self.assertEqual(ledger.read("TEAM-007"), ("original", "running"))
+            with self.assertRaises(ValueError):
+                recover_interrupted(root, "TEAM-007", "original", "recovery")
+            self.assertEqual(
+                recover_interrupted(root, "TEAM-007", "original", "recovery", confirmed_stopped=True),
+                ("TEAM-007", True),
+            )
+            self.assertEqual(ledger.read("TEAM-007"), ("recovery", "passed"))
+            execute = Mock()
+            self.assertEqual(cycle(self.queue, {}, root, "later", execute), (None, False))
+            execute.assert_not_called()
+
+    def test_recovery_without_complete_result_marks_failure(self):
+        for checkpoint in (None, "{", json.dumps({"tester": self.roles["tester"]})):
+            with self.subTest(checkpoint=checkpoint), tempfile.TemporaryDirectory() as root:
+                ledger = MissionLedger(Path(root) / "missions.sqlite")
+                self.assertTrue(ledger.claim("TEAM-007", "original"))
+                if checkpoint is not None:
+                    (Path(root) / "TEAM-007.json").write_text(checkpoint, encoding="utf-8")
+                self.assertEqual(
+                    recover_interrupted(root, "TEAM-007", "original", "recovery", confirmed_stopped=True),
+                    ("TEAM-007", False),
+                )
+                self.assertEqual(ledger.read("TEAM-007"), ("recovery", "failed"))
