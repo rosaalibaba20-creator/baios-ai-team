@@ -12,8 +12,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Run budget and orchestration regression tests
-        run: python3 -m unittest discover -s orchestrator -p 'test_*.py'
+      - name: Run independent readiness checks concurrently
+        run: python3 orchestrator/parallel_checks.py
       - name: Report execution gates
         if: always()
         run: |
