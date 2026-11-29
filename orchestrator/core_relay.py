@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from github_missions import CorePublisher, EngineeringPublisher, GitHub, GitHubLedger
+from publication_review import reviewed_manifest
 from isolated_validation import validate_isolated
 from roadmap_queue import load_backlog
 from scheduled_engine import OWNER, candidate_path, expand_queue, parse_queue, render, validate
@@ -43,7 +44,7 @@ def relay_engineering(backlog, ledger, publisher, core, image):
         record = ledger.records.get(mission, {})
         if record.get("state") != "generated":
             continue
-        if task.get("publication_reviewed") is not True:
+        if reviewed_manifest(record["changes"]) != record["changes"]:
             continue
         base = record["base"]
         if not re.fullmatch(r"[a-f0-9]{40}", base):
