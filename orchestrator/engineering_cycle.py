@@ -42,6 +42,9 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
         except (ValueError, SyntaxError, subprocess.TimeoutExpired, OSError):
             ok = False
         if ok:
+            # Public runtime ledger must contain only the bounded synthetic manifest.
+            if mission != "club-report-summary":
+                raise ValueError("Public ledger source mission is not approved")
             ledger.save(mission, {**started, "state": "generated", "changes": changes})
             return "awaiting_core_branch"
         feedback = "\nPrevious proposal failed validation. Correct the proposal."
