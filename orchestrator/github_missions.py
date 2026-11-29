@@ -184,10 +184,10 @@ class EngineeringPublisher(CorePublisher):
     def prepare_manifest(self, mission, base, changes, allowed_paths):
         from patch_manifest import validate_manifest, verify_manifest
         import re
-        if not re.fullmatch(r"ROADMAP-[A-Z0-9-]{1,40}", mission):
+        if not re.fullmatch(r"(?:ROADMAP-[A-Z0-9-]{1,40}|[a-z][a-z0-9-]{1,40})", mission):
             raise ValueError("Invalid engineering mission ID")
         expected = validate_manifest(changes, allowed_paths)
-        branch = "agent/auto-" + mission.lower()
+        branch = "agent/auto-roadmap-" + mission.lower().removeprefix("roadmap-")
         ref = self.api.request("git/ref/heads/" + branch, missing=True)
         if ref is None:
             parent = self.api.request("git/commits/" + base)
@@ -210,10 +210,10 @@ class EngineeringPublisher(CorePublisher):
     def publish_manifest(self, mission, base, changes, allowed_paths):
         from patch_manifest import validate_manifest, verify_manifest
         import re
-        if not re.fullmatch(r"ROADMAP-[A-Z0-9-]{1,40}", mission):
+        if not re.fullmatch(r"(?:ROADMAP-[A-Z0-9-]{1,40}|[a-z][a-z0-9-]{1,40})", mission):
             raise ValueError("Invalid engineering mission ID")
         expected = validate_manifest(changes, allowed_paths)
-        branch = "agent/auto-" + mission.lower()
+        branch = "agent/auto-roadmap-" + mission.lower().removeprefix("roadmap-")
         ref = self.api.request("git/ref/heads/" + branch, missing=True)
         if ref is None:
             return None
