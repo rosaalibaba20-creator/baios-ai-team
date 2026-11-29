@@ -1,0 +1,28 @@
+name: BAIOS agent readiness
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Run independent readiness checks concurrently
+        run: python3 orchestrator/parallel_checks.py
+      - name: Report execution gates
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          p=json.loads(Path("state/budget-policy.json").read_text())
+          print("## Agent readiness")
+          for key in ("mode","scheduled_runs_enabled","daily_limit_cents","total_limit_cents","provider_cost_limit","live_execution_enabled"):
+              print(f"- {key}: {p.get(key, 'not configured')}")
+          print("- No model calls, no secrets, no main writes in this diagnostic.")
+          PY

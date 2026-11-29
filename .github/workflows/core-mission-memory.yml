@@ -1,0 +1,31 @@
+name: BAIOS Core mission memory
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: baios-core-mission-memory
+  cancel-in-progress: false
+jobs:
+  inventory:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: rosaalibaba20-creator/baios-core
+          ref: main
+          path: core
+          persist-credentials: false
+      - run: python3 orchestrator/core_inventory.py core state/core-memory/CORE-CLUB-001.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-inventory
+          path: state/core-memory/CORE-CLUB-001.json
+          if-no-files-found: error

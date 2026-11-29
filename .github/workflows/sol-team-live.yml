@@ -1,0 +1,31 @@
+name: BAIOS SOL parallel live smoke
+on:
+  pull_request:
+    branches: [main]
+    paths: [orchestrator/sol_team.py, orchestrator/sol_adapter.py, .github/workflows/sol-team-live.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: baios-sol-live-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/agent/phase-nine-budget' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'agent/phase-nine-budget'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: npm install --global @openai/codex
+      - name: Execute four synthetic roles
+        env:
+          ASTRA_API_KEY: ${{ secrets.ASTRA_API_KEY }}
+        run: python3 orchestrator/sol_team.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sol-team-result
+          path: sol-team-result.json
+          retention-days: 30

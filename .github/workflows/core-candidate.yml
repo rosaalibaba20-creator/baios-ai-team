@@ -1,0 +1,29 @@
+name: BAIOS Core candidate generation
+on:
+  pull_request:
+    branches: [main]
+    paths: [orchestrator/core_candidate.py, .github/workflows/core-candidate.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: baios-core-candidate
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'agent/phase-nine-budget') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/agent/phase-nine-budget')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: npm install --global @openai/codex
+      - run: python3 orchestrator/core_candidate.py
+        env:
+          ASTRA_API_KEY: ${{ secrets.ASTRA_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-candidate
+          path: core-candidate.txt
+          if-no-files-found: error

@@ -14,7 +14,8 @@ jobs:
           python3 - <<'PY'
           import json
           p=json.load(open("state/core-execution-policy.json"))
-          assert p["daily_budget_usd"]==5
+          assert p["daily_budget_usd"]==100
+          assert p["total_budget_usd"]==299.63
           assert p["auto_merge"] is False
           assert p["live_model_enabled"] is False
           assert p["provider_hard_cap_verified"] is False
