@@ -1,16 +1,16 @@
 {
   "version": 1,
   "mode": "manual",
-  "max_codex_invocations_per_repair_run": 1,
-  "max_repair_attempts": 1,
+  "max_codex_invocations_per_repair_run": 5,
+  "max_repair_attempts": 3,
   "provider_cost_limit": null,
   "scheduled_runs_enabled": false,
   "stop_on_provider_error": true,
-  "notes": "Invocation cap is not a monetary or token cap. Provider billing must be checked separately.",
+  "notes": "Owner prioritizes throughput; provider balance remains external. No automatic merge.",
   "daily_limit_cents": 10000,
   "total_limit_cents": 29963,
   "priority": "maximum_throughput",
   "auto_merge": false,
-  "live_execution_enabled": false,
+  "live_execution_enabled": true,
   "cost_policy": "owner_authorized_no_per_call_cost_gate"
 }
