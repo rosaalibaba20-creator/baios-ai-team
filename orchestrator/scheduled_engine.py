@@ -8,8 +8,10 @@ import tempfile
 from pathlib import Path
 
 from autonomous_engine import execute_mission
-from github_missions import CorePublisher, GitHub, GitHubLedger
+from github_missions import CorePublisher, EngineeringPublisher, GitHub, GitHubLedger
+from engineering_cycle import advance_engineering
 from role_batch import run_roles
+from roadmap_queue import load_backlog, select_roadmap
 from sol_adapter import execute_synthetic
 
 
@@ -27,6 +29,7 @@ PROFILES = {
         "or a zero-width non-joiner. Persian digits U+06F0-06F9 are supported."
     ),
 }
+PROFILES.update({"length_boundary":"Use too-short or too-long mobile numbers, including local and international forms.","prefix_boundary":"Use incorrect country or mobile prefixes, or missing plus signs.","separator_boundary":"Use hyphens or misplaced plus signs.","persian_mixed":"Use mixed Persian and ASCII digits, without whitespace."})
 COST_POLICY = {
     "live_execution_enabled": True,
     "cost_policy": "owner_authorized_no_per_call_cost_gate",
@@ -37,6 +40,7 @@ SEEDS = {
     "outer_whitespace": ("\t۰۹۰۰۰۰۰۰۰۰۱\n", "\u00a0+989000000001 ", "0900\t0000001"),
     "unsupported_unicode": ("0900000000١", "+98900000000１", "09\u200b000000001", "+۹۸۹۰\u200c۰۰۰۰۰۰۰۱"),
 }
+SEEDS.update({"length_boundary":["0900000000","090000000000","+9890000000","+9890000000000"],"prefix_boundary":["98900000001","+980900000001","00989000000001","08000000001"],"separator_boundary":["0900-0000001","+98900-0000001","09+000000001","++989000000001"],"persian_mixed":["۰9000000001","+۹۸9000000001","090۰۰۰۰۰۰۰۱"]})
 
 
 def parse_queue(queue):
@@ -51,12 +55,33 @@ def parse_queue(queue):
     return queue
 
 
+def expand_queue(queue):
+    """Derive stable, independent missions from the approved regression catalog."""
+    result = list(queue)
+    represented = {task["profile"] for task in result}
+    for profile in sorted(PROFILES):
+        if profile not in represented:
+            result.append({
+                "id": "CORE-CLUB-AUTO-" + profile.upper().replace("_", "-"),
+                "profile": profile, "after": None,
+            })
+    return parse_queue(result)
+
+
 def eligible(raw, profile):
     if (type(raw) is not str or not 1 <= len(raw) <= 32 or not ALLOWED_CASE.fullmatch(raw)
             or not any(c.isdecimal() for c in raw)):
         return False
     if profile == "outer_whitespace":
         return any(c.isspace() for c in raw)
+    if profile == "length_boundary":
+        return bool(re.fullmatch(r"(?:0|\+98)9[0-9]+", raw)) and expected(raw) is None
+    if profile == "prefix_boundary":
+        return bool(re.fullmatch(r"\+?[0-9]+", raw)) and not re.match(r"(?:09|\+989)", raw)
+    if profile == "separator_boundary":
+        return "-" in raw or raw.count("+") > 1 or "+" in raw[1:]
+    if profile == "persian_mixed":
+        return bool(re.search(r"[۰-۹]", raw) and re.search(r"[0-9]", raw)) and not any(c.isspace() for c in raw)
     return bool(re.search(r"[٠-٩０-９\u200b\u200c]", raw))
 
 
@@ -148,6 +173,7 @@ def candidate_path(mission):
 def advance(queue, ledger, publisher, owner, core, base,
             generate=generated_cases, verify=validate):
     completed = None
+    waiting = None
     for task in queue:
         mission, profile = task["id"], task["profile"]
         record = ledger.records.get(mission, {})
@@ -158,10 +184,12 @@ def advance(queue, ledger, publisher, owner, core, base,
             if updated != record:
                 ledger.save(mission, updated)
             if status == "awaiting_ci":
-                return mission, status, record["url"]
+                waiting = waiting or (mission, status, record["url"])
+                continue
             if updated != record:
                 if status != "passed":
-                    return mission, status, url or record["url"]
+                    waiting = waiting or (mission, status, url or record["url"])
+                    continue
                 completed = mission, status, url or record["url"]
             continue
         if state == "generating":
@@ -201,7 +229,7 @@ def advance(queue, ledger, publisher, owner, core, base,
             return mission, "validation_failed", None
         # The durable checkpoint is written before making any Core write.
         return advance([task], ledger, publisher, owner, core, base, generate, verify)
-    return completed or (None, "idle", None)
+    return waiting or completed or (None, "idle", None)
 
 
 def main():
@@ -214,9 +242,23 @@ def main():
     ledger.load()
     owner = [int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])]
     queue_path = Path(__file__).resolve().parents[1] / "state/scheduled-missions.json"
-    queue = parse_queue(json.loads(queue_path.read_text(encoding="utf-8")))
+    queue = expand_queue(parse_queue(json.loads(queue_path.read_text(encoding="utf-8"))))
     mission, state, url = advance(queue, ledger, CorePublisher(core_api), owner, core, base)
     summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
+    if state == "idle":
+        backlog = load_backlog()
+        image = os.environ.get("BAIOS_ENGINEERING_IMAGE")
+        enabled = [t for t in backlog["missions"] if t.get("gate") == "engineering"
+                   and t.get("execution") == "enabled" and t.get("status") == "planned"]
+        pending = next((t for t in enabled if ledger.records.get(t["id"], {}).get("state")
+                        in {"generated", "generating", "awaiting_ci", "ci_failed"}), None)
+        next_task = pending or next((t for t in enabled if t["id"] not in ledger.records), None)
+        if image and next_task:
+            state = advance_engineering(next_task, ledger, EngineeringPublisher(core_api),
+                                        owner, core, base, image)
+            summary += f" · {next_task['id']}: {state}"
+        planned = sum(m["status"] == "planned" for m in backlog["missions"])
+        summary += f" · roadmap planned={planned}; executable={bool(next_task)}"
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")

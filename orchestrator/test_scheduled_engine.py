@@ -160,3 +160,52 @@ class GitHubMissionsTests(unittest.TestCase):
                 ]
                 state, _ = CorePublisher(api).observe_ci(PROPOSAL)
                 self.assertEqual(state, "passed" if jobs == CorePublisher.JOBS else "ci_failed")
+
+
+class ExpandedQueueTests(unittest.TestCase):
+    def test_new_profiles_have_eligible_unique_seeds(self):
+        from scheduled_engine import SEEDS, eligible, expected
+        for profile in ("length_boundary", "prefix_boundary", "separator_boundary", "persian_mixed"):
+            with self.subTest(profile=profile):
+                self.assertEqual(len(SEEDS[profile]), len(set(SEEDS[profile])))
+                self.assertTrue(all(eligible(raw, profile) for raw in SEEDS[profile]))
+                self.assertFalse(eligible("09000000001", profile))
+                if profile != "persian_mixed":
+                    self.assertTrue(all(expected(raw) is None for raw in SEEDS[profile]))
+
+    def test_queue_has_independent_work_after_failed_mission(self):
+        from scheduled_engine import parse_queue
+        queue = parse_queue(json.loads((Path(__file__).resolve().parents[1] / "state/scheduled-missions.json").read_text()))
+        self.assertGreaterEqual(len(queue), 6)
+        ledger = MemoryLedger()
+        ledger.records[queue[0]["id"]] = {"state": "validation_failed"}
+        publisher = Mock()
+        publisher.publish.return_value = PROPOSAL
+        result = advance(queue, ledger, publisher, [123, 1], Path("."), "base",
+                         Mock(return_value=["fixture"]), Mock(return_value=(True, "")))
+        self.assertEqual(result[0], queue[2]["id"])
+        self.assertEqual(result[1], "awaiting_ci")
+
+
+class DerivedQueueTests(unittest.TestCase):
+    def test_missing_profiles_are_added_once_with_stable_ids(self):
+        from scheduled_engine import expand_queue, PROFILES
+        initial = [TASK, SECOND]
+        expanded = expand_queue(initial)
+        self.assertEqual(expanded[:2], initial)
+        self.assertEqual({task["profile"] for task in expanded}, set(PROFILES))
+        self.assertEqual(expand_queue(expanded), expanded)
+        self.assertEqual(expand_queue(initial), expanded)
+
+    def test_pending_ci_does_not_block_independent_work(self):
+        from scheduled_engine import expand_queue
+        queue = expand_queue([TASK, SECOND])
+        ledger = MemoryLedger()
+        ledger.records[TASK["id"]] = {**PROPOSAL, "state": "awaiting_ci"}
+        publisher = Mock()
+        publisher.observe_ci.return_value = ("awaiting_ci", "ci")
+        publisher.publish.return_value = PROPOSAL
+        result = advance(queue, ledger, publisher, [123, 1], Path("."), "base",
+                         Mock(return_value=["fixture"]), Mock(return_value=(True, "")))
+        self.assertEqual(result[0], queue[2]["id"])
+        self.assertEqual(result[1], "awaiting_ci")

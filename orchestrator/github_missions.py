@@ -177,3 +177,57 @@ class CorePublisher:
         if not self.JOBS.issubset({job["name"] for job in jobs if job["conclusion"] == "success"}):
             return "ci_failed", run["html_url"]
         return "passed", run["html_url"]
+
+
+class EngineeringPublisher(CorePublisher):
+    """Publish only a previously validated, explicitly scoped manifest."""
+    def prepare_manifest(self, mission, base, changes, allowed_paths):
+        from patch_manifest import validate_manifest, verify_manifest
+        import re
+        if not re.fullmatch(r"(?:ROADMAP-[A-Z0-9-]{1,40}|[a-z][a-z0-9-]{1,40})", mission):
+            raise ValueError("Invalid engineering mission ID")
+        expected = validate_manifest(changes, allowed_paths)
+        branch = "agent/auto-roadmap-" + mission.lower().removeprefix("roadmap-")
+        ref = self.api.request("git/ref/heads/" + branch, missing=True)
+        if ref is None:
+            parent = self.api.request("git/commits/" + base)
+            tree = self.api.request("git/trees", method="POST", data={
+                "base_tree": parent["tree"]["sha"],
+                "tree": [{"path": p, "mode": "100644", "type": "blob", "content": c}
+                         for p, c in sorted(changes.items())],
+            })
+            commit = self.api.request("git/commits", method="POST", data={
+                "message": "Engineering candidate " + mission,
+                "tree": tree["sha"], "parents": [base],
+            })
+            ref = self.api.request("git/refs", method="POST", data={
+                "ref": "refs/heads/" + branch, "sha": commit["sha"],
+            })
+        head = ref["object"]["sha"]
+        verify_manifest(self.api.request("commits/" + head), base, expected)
+        return head
+
+    def publish_manifest(self, mission, base, changes, allowed_paths):
+        from patch_manifest import validate_manifest, verify_manifest
+        import re
+        if not re.fullmatch(r"(?:ROADMAP-[A-Z0-9-]{1,40}|[a-z][a-z0-9-]{1,40})", mission):
+            raise ValueError("Invalid engineering mission ID")
+        expected = validate_manifest(changes, allowed_paths)
+        branch = "agent/auto-roadmap-" + mission.lower().removeprefix("roadmap-")
+        ref = self.api.request("git/ref/heads/" + branch, missing=True)
+        if ref is None:
+            return None
+        head = ref["object"]["sha"]
+        verify_manifest(self.api.request("commits/" + head), base, expected)
+        query = urlencode({"state": "all", "head": self.api.repository.split("/")[0] + ":" + branch, "base": "main"})
+        pulls = self.api.request("pulls?" + query)
+        if len(pulls) > 1:
+            raise RuntimeError("Duplicate engineering pull requests")
+        pull = pulls[0] if pulls else self.api.request("pulls", method="POST", data={
+            "title": "Engineering candidate " + mission,
+            "body": "Scoped candidate; exact-head CI and independent review required.",
+            "head": branch, "base": "main", "draft": True,
+        })
+        if pull["head"]["sha"] != head:
+            raise RuntimeError("Engineering candidate head changed")
+        return {"head": head, "branch": branch, "pr": pull["number"], "url": pull["html_url"]}

@@ -7,6 +7,7 @@ on:
       - '.github/workflows/autonomous-engine.yml'
       - 'orchestrator/**'
       - 'state/scheduled-missions.json'
+      - 'state/product-roadmap-backlog.json'
   push:
     branches: [main]
     paths:
@@ -15,6 +16,7 @@ on:
       - 'orchestrator/github_missions.py'
       - 'state/team-state.json'
       - 'state/scheduled-missions.json'
+      - 'state/product-roadmap-backlog.json'
   schedule:
     - cron: '17,37,57 * * * *'
   workflow_dispatch:
@@ -31,6 +33,23 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s orchestrator -v
+      - name: Real isolated container smoke test
+        run: |
+          docker pull python:3.12-slim
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          export IMAGE
+          PYTHONPATH=orchestrator python3 - <<'PY'
+          import os, tempfile
+          from pathlib import Path
+          from isolated_validation import validate_isolated
+          with tempfile.TemporaryDirectory() as tmp:
+              core = Path(tmp)
+              (core / "src").mkdir()
+              (core / "tests").mkdir()
+              path = "tests/tests/test_baios_engineering_smoke.py"
+              code = "import unittest\nclass Smoke(unittest.TestCase):\n def test_ok(self): self.assertEqual(2+2,4)\n"
+              assert validate_isolated(core, {path: code}, {path}, os.environ["IMAGE"])[0]
+          PY
 
   cycle:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -56,6 +75,12 @@ jobs:
           token: ${{ secrets.BAIOS_CORE_READ_TOKEN }}
           persist-credentials: false
       - run: npm install --global @openai/codex
+      - name: Prepare pinned engineering image
+        run: |
+          docker pull python:3.12-slim
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          [[ "$IMAGE" =~ ^python@sha256:[0-9a-f]{64}$ ]] || exit 1
+          echo "BAIOS_ENGINEERING_IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Advance the durable mission queue
         env:
           TEAM_TOKEN: ${{ github.token }}
