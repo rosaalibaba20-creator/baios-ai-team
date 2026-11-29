@@ -112,6 +112,19 @@
       "gate": "owner",
       "status": "planned",
       "execution": "not_enabled"
+    },
+    {
+      "id": "club-report-summary",
+      "stage": 3,
+      "goal": "Add pure customer club aggregate summary helper",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "enabled",
+      "allowed_paths": [
+        "src/domains/customer_club/report_summary.py",
+        "tests/tests/test_baios_engineering_report_summary.py"
+      ],
+      "spec": "Create a new standalone standard-library Python module domains.customer_club.report_summary with function summarize_counts(new_members, returning_members). Accept only nonnegative integers excluding bool; raise ValueError otherwise. Return a dict with new_members and returning_members keys unchanged. Include unittest coverage of zero, positive, negative, bool and noninteger inputs in the approved test file. Return both complete new files. No external dependencies, I/O, or existing source changes."
     }
   ]
 }
