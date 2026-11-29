@@ -1,0 +1,117 @@
+{
+  "source": "baios-core/docs/PRODUCT_ROADMAP_FA.md",
+  "missions": [
+    {
+      "id": "core-recovery",
+      "stage": 1,
+      "goal": "Verify restart, rollback and audit in staging",
+      "gate": "staging",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "shared-kernel",
+      "stage": 2,
+      "goal": "Check cross-domain contract compatibility",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "club-consent",
+      "stage": 3,
+      "goal": "Verify consent and duplicate membership invariants",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "migration-upgrade",
+      "stage": 4,
+      "goal": "Verify upgrade and restore with synthetic records",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "outbox-monitor",
+      "stage": 5,
+      "goal": "Wire staging monitoring and test retry and dead letter",
+      "gate": "staging",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "role-matrix",
+      "stage": 6,
+      "goal": "Verify seller owner and service role boundaries",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "approval-audit",
+      "stage": 7,
+      "goal": "Verify sensitive action approval and audit",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "a1-owner",
+      "stage": 8,
+      "goal": "Evaluate read-only owner recommendation and no-data fallback",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "agent-registry",
+      "stage": 9,
+      "goal": "Design bounded tool registry after MVP acceptance",
+      "gate": "post_mvp",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "club-baseline",
+      "stage": 10,
+      "goal": "Measure pilot baseline and returning-member semantics",
+      "gate": "owner",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "worker-automation",
+      "stage": 11,
+      "goal": "Verify worker monitoring before external automation",
+      "gate": "staging",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "club-usability",
+      "stage": 12,
+      "goal": "Evaluate seller and owner usability",
+      "gate": "owner",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "restore-objectives",
+      "stage": 13,
+      "goal": "Establish RTO RPO and alert ownership",
+      "gate": "owner",
+      "status": "planned",
+      "execution": "not_enabled"
+    },
+    {
+      "id": "mvp-acceptance",
+      "stage": 14,
+      "goal": "Review eight-component L4 evidence",
+      "gate": "owner",
+      "status": "planned",
+      "execution": "not_enabled"
+    }
+  ]
+}
