@@ -1,0 +1,218 @@
+"""Run one authorized Customer Club mission and persist progress across runners."""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from autonomous_engine import execute_mission
+from github_missions import CorePublisher, GitHub, GitHubLedger
+from role_batch import run_roles
+from sol_adapter import execute_synthetic
+
+
+OWNER = "rosaalibaba20-creator"
+ROLES = {
+    "architect": "Cover both 09 and +98 forms of the number.",
+    "developer": "Cover representative real-world formatting variants.",
+    "tester": "Cover combinations that are easy to overlook.",
+    "reviewer": "Cover near-misses that must be rejected.",
+}
+PROFILES = {
+    "outer_whitespace": "Use tabs, newlines, spaces or non-breaking spaces on the outside or inside.",
+    "unsupported_unicode": (
+        "Use Arabic-Indic digits U+0660-0669, fullwidth digits, a zero-width space "
+        "or a zero-width non-joiner. Persian digits U+06F0-06F9 are supported."
+    ),
+}
+COST_POLICY = {
+    "live_execution_enabled": True,
+    "cost_policy": "owner_authorized_no_per_call_cost_gate",
+}
+PERSIAN = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
+ALLOWED_CASE = re.compile(r"[0-9۰-۹٠-٩０-９+\s\u200b\u200c-]*")
+SEEDS = {
+    "outer_whitespace": ("\t۰۹۰۰۰۰۰۰۰۰۱\n", "\u00a0+989000000001 ", "0900\t0000001"),
+    "unsupported_unicode": ("0900000000١", "+98900000000１", "09\u200b000000001", "+۹۸۹۰\u200c۰۰۰۰۰۰۰۱"),
+}
+
+
+def mission_queue(path):
+    queue = json.loads(path.read_text())
+    seen = set()
+    for task in queue:
+        mission = task["id"]
+        if (not re.fullmatch(r"CORE-CLUB-[A-Z0-9-]{1,40}", mission)
+                or mission in seen or task["profile"] not in PROFILES
+                or (task["after"] is not None and task["after"] not in seen)):
+            raise ValueError("Invalid or out-of-order mission specification")
+        seen.add(mission)
+    return queue
+
+
+def eligible(raw, profile):
+    if (type(raw) is not str or not 1 <= len(raw) <= 32 or not ALLOWED_CASE.fullmatch(raw)
+            or not any(c.isdecimal() for c in raw)):
+        return False
+    if profile == "outer_whitespace":
+        return any(c.isspace() for c in raw)
+    return bool(re.search(r"[٠-٩０-９\u200b\u200c]", raw))
+
+
+def generated_cases(task, diagnostic, provider=execute_synthetic):
+    profile = task["profile"]
+
+    def invoke(role, instruction):
+        prompt = (
+            "Propose 4 to 8 synthetic Iranian mobile number strings as a plain JSON array. "
+            "Use only fictional public test values with local 0900 or international +98900 prefixes, "
+            "and malformed variants. Return data only, no code or commentary. "
+            f"{PROFILES[profile]} Role: {role}. {instruction}\n"
+            f"Previous result: {diagnostic or 'none'}."
+        )
+        return provider(
+            prompt, ledger=None, call_id=f"{task['id']}-{role}", maximum_cents=1, policy=COST_POLICY
+        )
+
+    results = run_roles({
+        role: lambda role=role, instruction=instruction: invoke(role, instruction)
+        for role, instruction in ROLES.items()
+    })
+    cases = []
+    for result in results.values():
+        if result["status"] != "passed":
+            raise RuntimeError("SOL role failed; its interrupted request will not be repeated")
+        output = result["result"].strip()
+        if output.startswith("```json\n") and output.endswith("```"):
+            output = output[8:-3].strip()
+        try:
+            values = json.loads(output)
+        except ValueError:
+            return []
+        if not isinstance(values, list) or not 2 <= len(values) <= 12:
+            return []
+        accepted = [raw for raw in values if eligible(raw, profile)]
+        if not accepted:
+            return []
+        cases.extend(accepted)
+    novel = sorted(set(cases).difference(SEEDS[profile]))
+    return [*SEEDS[profile], *novel[:20]] if len(novel) >= 2 else []
+
+
+def expected(raw):
+    value = raw.strip().translate(PERSIAN)
+    if re.fullmatch(r"(?:0|\+98)9[0-9]{9}", value):
+        return "+98" + value[-10:]
+    return None
+
+
+def render(cases):
+    rows = "".join(f"    ({raw!r}, {expected(raw)!r}),\n" for raw in cases)
+    return (
+        '"""Synthetic Customer Club cases verified by the BAIOS scheduled engine."""\n'
+        "import unittest\n\n"
+        "from domains.customer_club.membership import normalize_mobile\n\n\n"
+        "CASES = (\n" + rows + ")\n\n\n"
+        "class TestMobileNormalizationBoundary(unittest.TestCase):\n"
+        "    def test_mobile_contract(self):\n"
+        "        for raw, result in CASES:\n"
+        "            with self.subTest(raw=raw):\n"
+        "                if result is None:\n"
+        "                    with self.assertRaises(ValueError):\n"
+        "                        normalize_mobile(raw)\n"
+        "                else:\n"
+        "                    self.assertEqual(normalize_mobile(raw), result)\n"
+    )
+
+
+def validate(cases, profile, core):
+    if not 5 <= len(cases) <= 24 or any(not eligible(raw, profile) for raw in cases):
+        return False, "Return eligible cases including at least two distinct variants"
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "test_candidate.py"
+        path.write_text(render(cases), encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s", directory],
+            cwd=core, env={"PYTHONPATH": str(core / "src"), "PYTHONUTF8": "1"},
+            capture_output=True, timeout=45,
+        )
+    return (True, "") if result.returncode == 0 else (False, "Cases did not match the defined mobile contract")
+
+
+def advance(queue, ledger, publisher, owner, core, base,
+            generate=generated_cases, verify=validate):
+    for task in queue:
+        mission, profile = task["id"], task["profile"]
+        record = ledger.records.get(mission, {})
+        state = record.get("state")
+        if state in {"awaiting_ci", "ci_failed"}:
+            status, url = publisher.observe_ci(record)
+            updated = {**record, "state": status, "ci": url}
+            if updated != record:
+                ledger.save(mission, updated)
+            if status == "awaiting_ci":
+                return mission, status, record["url"]
+            if updated != record:
+                return mission, status, url or record["url"]
+            continue
+        if state == "generating":
+            if not ledger.previous_finished(*record["owner"]):
+                return mission, "busy", None
+            ledger.save(mission, {**record, "state": "interrupted"})
+            return mission, "interrupted", None
+        if state == "generated":
+            cases = record["cases"]
+            # Keep the tested base even if main advances between a write and its acknowledgement.
+            path = f"tests/tests/test_baios_{mission.lower().replace('-', '_')}.py"
+            proposal = publisher.publish(mission, record["base"], path, render(cases))
+            ledger.save(mission, {**record, **proposal, "state": "awaiting_ci"})
+            return mission, "awaiting_ci", proposal["url"]
+        if state:
+            continue
+        after = task["after"]
+        if after and ledger.records.get(after, {}).get("state") != "passed":
+            continue
+        started = {"state": "generating", "owner": owner, "base": base}
+        ledger.save(mission, started)
+
+        def checkpoint(cases):
+            ledger.save(mission, {**started, "state": "generated", "cases": cases})
+            return mission
+
+        outcome = execute_mission(
+            lambda feedback: generate(task, feedback),
+            lambda cases: verify(cases, profile, core),
+            checkpoint,
+            lambda _outcome: None,
+            max_attempts=2,
+        )
+        if outcome.status == "blocked":
+            ledger.save(mission, {**started, "state": "validation_failed"})
+            return mission, "validation_failed", None
+        # The durable checkpoint is written before making any Core write.
+        return advance([task], ledger, publisher, owner, core, base, generate, verify)
+    return None, "idle", None
+
+
+def main():
+    core = Path(sys.argv[1]).resolve()
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
+    team_api = GitHub(f"{OWNER}/baios-ai-team", os.environ.get("TEAM_TOKEN"))
+    core_api = GitHub(f"{OWNER}/baios-core", os.environ.get("BAIOS_CORE_PR_TOKEN"))
+    core_api.request("pulls?per_page=1")
+    ledger = GitHubLedger(team_api, os.environ["GITHUB_SHA"])
+    ledger.load()
+    owner = [int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])]
+    queue = mission_queue(Path(__file__).resolve().parents[1] / "state/scheduled-missions.json")
+    mission, state, url = advance(queue, ledger, CorePublisher(core_api), owner, core, base)
+    summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
+    print(summary)
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+        stream.write(summary + "\n")
+    return int(state in {"interrupted", "validation_failed", "ci_failed", "head_changed"})
+
+
+if __name__ == "__main__":
+    sys.exit(main())
