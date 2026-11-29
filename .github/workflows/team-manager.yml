@@ -1,6 +1,12 @@
 name: BAIOS manager offline validation
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'orchestrator/**'
+      - 'state/**'
+      - '.github/workflows/team-*.yml'
   push:
     paths:
       - 'orchestrator/**'
@@ -10,7 +16,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
