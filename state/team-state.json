@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "phase": "durable_offline_continuity",
+  "phase": "scheduled_agent_development",
   "smoke_test": "passed_per_owner_screenshot",
   "five_role_pilot": "passed_per_owner_screenshot",
   "actual_code_tests": "workflow_passed_per_owner_screenshot",
-  "core_access": "disabled",
-  "scheduled_execution": false,
-  "next_task": "TEAM-005 approval required",
+  "core_access": "scoped_test_branch_staging_and_draft_pr_publication",
+  "scheduled_execution": true,
+  "next_task": "See the runtime checkpoint branch for the current mission and CI state",
   "roles": [
     "manager",
     "architect",
@@ -44,5 +44,20 @@
     "task": null,
     "status": "idle",
     "api_calls": 0
+  },
+  "runtime": {
+    "queue": "state/scheduled-missions.json",
+    "state_branch": "baios-agent-state",
+    "state_path": "state/runtime-missions.json",
+    "team_workflow": ".github/workflows/autonomous-engine.yml",
+    "core_workflow": "rosaalibaba20-creator/baios-core/.github/workflows/baios-agent-staging.yml",
+    "manager_mode": "automatic_queue_dispatch",
+    "model_roles": [
+      "architect",
+      "developer",
+      "tester",
+      "reviewer"
+    ],
+    "scope": "approved Customer Club test-only profiles"
   }
 }
