@@ -8,6 +8,8 @@ from patch_manifest import validate_manifest
 
 def validate_isolated(core, changes, allowed_paths, image, runner=subprocess.run):
     validate_manifest(changes, allowed_paths)
+    if set(changes) != set(allowed_paths):
+        raise ValueError("All mission files must be supplied")
     if not re.fullmatch(r"python@sha256:[0-9a-f]{64}", image):
         raise ValueError("A pinned Python image is required")
     with tempfile.TemporaryDirectory() as tmp:
