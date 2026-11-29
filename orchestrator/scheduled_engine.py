@@ -10,6 +10,7 @@ from pathlib import Path
 from autonomous_engine import execute_mission
 from github_missions import CorePublisher, GitHub, GitHubLedger
 from role_batch import run_roles
+from roadmap_queue import load_backlog, select_roadmap
 from sol_adapter import execute_synthetic
 
 
@@ -243,6 +244,11 @@ def main():
     queue = expand_queue(parse_queue(json.loads(queue_path.read_text(encoding="utf-8"))))
     mission, state, url = advance(queue, ledger, CorePublisher(core_api), owner, core, base)
     summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
+    if state == "idle":
+        backlog = load_backlog()
+        next_task = select_roadmap(backlog, ledger.records, set())
+        planned = sum(m["status"] == "planned" for m in backlog["missions"])
+        summary += f" · roadmap planned={planned}; executable={bool(next_task)}"
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")
