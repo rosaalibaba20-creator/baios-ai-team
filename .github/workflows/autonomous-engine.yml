@@ -7,6 +7,7 @@ on:
       - '.github/workflows/autonomous-engine.yml'
       - 'orchestrator/**'
       - 'state/scheduled-missions.json'
+      - 'state/product-roadmap-backlog.json'
   push:
     branches: [main]
     paths:
@@ -15,6 +16,7 @@ on:
       - 'orchestrator/github_missions.py'
       - 'state/team-state.json'
       - 'state/scheduled-missions.json'
+      - 'state/product-roadmap-backlog.json'
   schedule:
     - cron: '17,37,57 * * * *'
   workflow_dispatch:
@@ -56,8 +58,16 @@ jobs:
           token: ${{ secrets.BAIOS_CORE_READ_TOKEN }}
           persist-credentials: false
       - run: npm install --global @openai/codex
+      - name: Prepare pinned engineering image
+        if: vars.BAIOS_ENGINEERING_IMAGE != ''
+        env:
+          IMAGE: ${{ vars.BAIOS_ENGINEERING_IMAGE }}
+        run: |
+          [[ "$IMAGE" =~ ^python@sha256:[0-9a-f]{64}$ ]] || exit 1
+          docker pull "$IMAGE"
       - name: Advance the durable mission queue
         env:
+          BAIOS_ENGINEERING_IMAGE: ${{ vars.BAIOS_ENGINEERING_IMAGE }}
           TEAM_TOKEN: ${{ github.token }}
           BAIOS_CORE_PR_TOKEN: ${{ secrets.BAIOS_CORE_PR_TOKEN }}
           ASTRA_API_KEY: ${{ secrets.ASTRA_API_KEY }}
