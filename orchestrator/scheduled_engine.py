@@ -27,6 +27,7 @@ PROFILES = {
         "or a zero-width non-joiner. Persian digits U+06F0-06F9 are supported."
     ),
 }
+PROFILES.update({"length_boundary":"Use too-short or too-long mobile numbers, including local and international forms.","prefix_boundary":"Use incorrect country or mobile prefixes, or missing plus signs.","separator_boundary":"Use hyphens or misplaced plus signs.","persian_mixed":"Use mixed Persian and ASCII digits, without whitespace."})
 COST_POLICY = {
     "live_execution_enabled": True,
     "cost_policy": "owner_authorized_no_per_call_cost_gate",
@@ -37,6 +38,7 @@ SEEDS = {
     "outer_whitespace": ("\t۰۹۰۰۰۰۰۰۰۰۱\n", "\u00a0+989000000001 ", "0900\t0000001"),
     "unsupported_unicode": ("0900000000١", "+98900000000１", "09\u200b000000001", "+۹۸۹۰\u200c۰۰۰۰۰۰۰۱"),
 }
+SEEDS.update({"length_boundary":["0900000000","090000000000","+9890000000","+989000000000"],"prefix_boundary":["98900000001","+980900000001","00989000000001","08000000001"],"separator_boundary":["0900-0000001","+98900-0000001","09+000000001","++989000000001"],"persian_mixed":["۰9000000001","+۹۸9000000001","090۰۰۰۰۰۰۰۱"]})
 
 
 def parse_queue(queue):
@@ -57,6 +59,14 @@ def eligible(raw, profile):
         return False
     if profile == "outer_whitespace":
         return any(c.isspace() for c in raw)
+    if profile == "length_boundary":
+        return bool(re.fullmatch(r"(?:0|\+98)9[0-9]+", raw)) and expected(raw) is None
+    if profile == "prefix_boundary":
+        return bool(re.fullmatch(r"\+?[0-9]+", raw)) and not re.match(r"(?:09|\+989)", raw)
+    if profile == "separator_boundary":
+        return "-" in raw or raw.count("+") > 1 or "+" in raw[1:]
+    if profile == "persian_mixed":
+        return bool(re.search(r"[۰-۹]", raw) and re.search(r"[0-9]", raw)) and not any(c.isspace() for c in raw)
     return bool(re.search(r"[٠-٩０-９\u200b\u200c]", raw))
 
 
