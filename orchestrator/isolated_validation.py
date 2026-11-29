@@ -1,0 +1,29 @@
+"""Validate untrusted proposals in a disposable, network-disabled container."""
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from patch_manifest import validate_manifest
+
+def validate_isolated(core, changes, allowed_paths, image, runner=subprocess.run):
+    validate_manifest(changes, allowed_paths)
+    if not image.startswith("python@sha256:") or len(image) != len("python@sha256:") + 64:
+        raise ValueError("A pinned Python image is required")
+    with tempfile.TemporaryDirectory() as tmp:
+        workspace = Path(tmp) / "core"
+        shutil.copytree(core / "src", workspace / "src", symlinks=False)
+        shutil.copytree(core / "tests", workspace / "tests", symlinks=False)
+        for path, content in changes.items():
+            target = workspace / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        result = runner(["docker", "run", "--rm", "--pull=never", "--network=none",
+                         "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                         "--user=65534:65534", "--pids-limit=64", "--memory=512m", "--cpus=1",
+                         "--tmpfs=/tmp:rw,noexec,nosuid,size=64m",
+                         "-v", f"{workspace}:/work:ro", "-w", "/work",
+                         "-e", "PYTHONPATH=/work/src", "-e", "PYTHONDONTWRITEBYTECODE=1",
+                         image, "python", "-m", "unittest", "discover", "-s", "tests/tests",
+                         "-p", "test_baios_engineering_*.py"],
+                        capture_output=True, timeout=120)
+        return (True, "") if result.returncode == 0 and b"Ran 0 tests" not in result.stderr else (False, "Isolated validation failed")
