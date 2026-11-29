@@ -21,6 +21,8 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
             return "interrupted"
         return "busy"
     if state == "generated":
+        if task.get("publication_reviewed") is not True:
+            return "awaiting_security_review"
         proposal = publisher.publish_manifest(mission, record["base"], record["changes"], paths)
         if proposal is None:
             return "awaiting_core_branch"
