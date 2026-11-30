@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 
 GATES = {"engineering", "staging", "owner", "post_mvp"}
+SUPPORTED_ENGINEERING = frozenset({"club-report-summary"})
+RESUMABLE = frozenset({"generated", "generating", "awaiting_ci", "ci_failed"})
 
 def select_roadmap(backlog, records, enabled_handlers):
     missions = backlog["missions"]
@@ -12,15 +14,12 @@ def select_roadmap(backlog, records, enabled_handlers):
     for mission in missions:
         if mission["gate"] not in GATES:
             raise ValueError("Unknown roadmap gate")
-    for mission in missions:
-        key = mission["id"]
-        if (mission["gate"] == "engineering"
-                and mission["status"] == "planned"
-                and mission["execution"] == "enabled"
-                and key in enabled_handlers
-                and key not in records):
-            return mission
-    return None
+    eligible = [m for m in missions if m["gate"] == "engineering"
+                and m["status"] == "planned" and m["execution"] == "enabled"
+                and m["id"] in enabled_handlers]
+    # Resume durable work before paying for new work; terminal records are not replayed.
+    return next((m for m in eligible if records.get(m["id"], {}).get("state") in RESUMABLE),
+                next((m for m in eligible if m["id"] not in records), None))
 
 def load_backlog():
     return json.loads((Path(__file__).resolve().parents[1] / "state/product-roadmap-backlog.json").read_text(encoding="utf-8"))

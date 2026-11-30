@@ -1,6 +1,6 @@
 # BAIOS autonomous development
 
-The GitHub Actions engine checks the approved queue every 20 minutes and after
+The GitHub Actions engine checks the approved queue every 15 minutes and after
 the workflow or queue is merged. An empty or fully processed queue is idle.
 The first two missions add regression coverage for Customer Club input boundaries.
 
@@ -29,3 +29,21 @@ The first two missions add regression coverage for Customer Club input boundarie
 No customer data or private source is included in the SOL briefs. The
 owner-authorized throughput policy applies to paid calls for approved queue
 items. Actual provider charges are reported by the provider.
+
+## Scheduler recovery and acceptance
+
+Native cron is best effort; a successful check is not evidence of a continuous
+service. The team cron is offset to minutes 7, 22, 37 and 52 UTC. The paired
+Core staging schedule should run at minutes 12, 27, 42 and 57 UTC. A schedule
+change must land on the default branch to take effect. Record event, run ID,
+attempt and exact commit, and exclude manual, push and rerun events from the
+native schedule acceptance evidence. Escalate schedule gaps longer than 45
+minutes; do not treat an absent invocation as a successful or idle cycle.
+CI observation is bounded and does not rerun the model. SOL token counters are
+CLI-reported telemetry, not verified provider billing; missing usage is unknown.
+
+## LAB-01-B/D: evidence and queue safety
+
+Each SOL attempt emits a locally generated invocation ID, the CI run/attempt and configured model/provider, with CLI-reported token counts only when available. The invocation ID is not a provider receipt; billing and provider-side correlation require independent provider evidence. Failed or missing telemetry remains unknown, never zero. No raw events or prompts are persisted in logs.
+
+The scheduler uses the reviewed engineering allowlist, resumes durable records before new engineering work and rejects duplicate mobile-regression profiles. Owner, staging and post-MVP gates are not silently enabled. The existing report-summary handler is the only approved source-code handler; adding new executable roadmap missions requires a matching review policy and tests. This change does not merge or close existing Core PRs.

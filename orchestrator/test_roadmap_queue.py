@@ -15,3 +15,13 @@ class RoadmapQueueTests(unittest.TestCase):
         task = {"id": "a", "gate": "engineering"}
         with self.assertRaises(ValueError):
             select_roadmap({"missions": [task, task]}, {}, set())
+
+    def test_resumable_has_priority_and_terminal_not_replayed(self):
+        tasks = [{"id": k, "gate": "engineering", "status": "planned", "execution": "enabled"}
+                 for k in ("fresh", "pending", "terminal", "unsupported")]
+        records = {"pending": {"state": "awaiting_ci"}, "terminal": {"state": "passed"}}
+        self.assertEqual(select_roadmap({"missions": tasks}, records, {"fresh", "pending", "terminal"})["id"], "pending")
+        records["pending"]["state"] = "head_changed"
+        self.assertEqual(select_roadmap({"missions": tasks}, records, {"fresh", "pending", "terminal"})["id"], "fresh")
+        records["fresh"] = {"state": "interrupted"}
+        self.assertIsNone(select_roadmap({"missions": tasks}, records, {"fresh", "pending", "terminal"}))

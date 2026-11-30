@@ -5,13 +5,14 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from autonomous_engine import execute_mission
 from github_missions import CorePublisher, EngineeringPublisher, GitHub, GitHubLedger
 from engineering_cycle import advance_engineering
 from role_batch import run_roles
-from roadmap_queue import load_backlog, select_roadmap
+from roadmap_queue import load_backlog, select_roadmap, SUPPORTED_ENGINEERING
 from sol_adapter import execute_synthetic
 
 
@@ -45,13 +46,15 @@ SEEDS.update({"length_boundary":["0900000000","090000000000","+9890000000","+989
 
 def parse_queue(queue):
     seen = set()
+    profiles = set()
     for task in queue:
         mission = task["id"]
         if (not re.fullmatch(r"CORE-CLUB-[A-Z0-9-]{1,40}", mission)
-                or mission in seen or task["profile"] not in PROFILES
+                or mission in seen or task["profile"] in profiles or task["profile"] not in PROFILES
                 or (task["after"] is not None and task["after"] not in seen)):
             raise ValueError("Invalid or out-of-order mission specification")
         seen.add(mission)
+        profiles.add(task["profile"])
     return queue
 
 
@@ -232,6 +235,31 @@ def advance(queue, ledger, publisher, owner, core, base,
     return waiting or completed or (None, "idle", None)
 
 
+def reconcile_ci(mission, ledger, publisher, *, attempts=9, interval=15, sleep=time.sleep):
+    """Observe an existing PR without generating, publishing or rerunning anything.
+
+    Poll at most nine times (two minutes of sleep by default). A pending CI
+    remains resumable by the next scheduled cycle; only exact-head evidence
+    from CorePublisher.observe_ci can mark it passed.
+    """
+    if attempts < 1 or interval < 0:
+        raise ValueError("Invalid CI polling bounds")
+    record = ledger.records[mission]
+    if record["state"] != "awaiting_ci":
+        raise ValueError("CI reconciliation requires a pending mission")
+    for index in range(attempts):
+        status, url = publisher.observe_ci(record)
+        updated = {**record, "state": status, "ci": url}
+        if updated != record:
+            ledger.save(mission, updated)
+            record = updated
+        if status != "awaiting_ci":
+            return mission, status, url or record["url"]
+        if index + 1 < attempts:
+            sleep(interval)
+    return mission, "awaiting_ci", record.get("ci") or record["url"]
+
+
 def main():
     core = Path(sys.argv[1]).resolve()
     base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
@@ -243,22 +271,23 @@ def main():
     owner = [int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])]
     queue_path = Path(__file__).resolve().parents[1] / "state/scheduled-missions.json"
     queue = expand_queue(parse_queue(json.loads(queue_path.read_text(encoding="utf-8"))))
-    mission, state, url = advance(queue, ledger, CorePublisher(core_api), owner, core, base)
+    publisher = CorePublisher(core_api)
+    mission, state, url = advance(queue, ledger, publisher, owner, core, base)
+    if state == "awaiting_ci":
+        mission, state, url = reconcile_ci(mission, ledger, publisher)
     summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
     if state == "idle":
         backlog = load_backlog()
         image = os.environ.get("BAIOS_ENGINEERING_IMAGE")
-        enabled = [t for t in backlog["missions"] if t.get("gate") == "engineering"
-                   and t.get("execution") == "enabled" and t.get("status") == "planned"]
-        pending = next((t for t in enabled if ledger.records.get(t["id"], {}).get("state")
-                        in {"generated", "generating", "awaiting_ci", "ci_failed"}), None)
-        next_task = pending or next((t for t in enabled if t["id"] not in ledger.records), None)
+        next_task = select_roadmap(backlog, ledger.records, SUPPORTED_ENGINEERING)
+        unsupported = sum(t.get("gate") == "engineering" and t.get("execution") == "enabled"
+                          and t.get("id") not in SUPPORTED_ENGINEERING for t in backlog["missions"])
         if image and next_task:
             state = advance_engineering(next_task, ledger, EngineeringPublisher(core_api),
                                         owner, core, base, image)
             summary += f" · {next_task['id']}: {state}"
         planned = sum(m["status"] == "planned" for m in backlog["missions"])
-        summary += f" · roadmap planned={planned}; executable={bool(next_task)}"
+        summary += f" · roadmap planned={planned}; executable={bool(next_task and image)}; unsupported_enabled={unsupported}"
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")
