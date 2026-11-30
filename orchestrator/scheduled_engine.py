@@ -12,6 +12,7 @@ from autonomous_engine import execute_mission
 from github_missions import CorePublisher, EngineeringPublisher, GitHub, GitHubLedger
 from engineering_cycle import advance_engineering
 from role_batch import run_roles
+from durable_roles import advance_roles
 from roadmap_queue import load_backlog, select_roadmap, SUPPORTED_ENGINEERING
 from sol_adapter import execute_synthetic
 
@@ -61,6 +62,9 @@ def parse_queue(queue):
     profiles = set()
     for task in queue:
         mission = task["id"]
+        if "recover_legacy" in task and (task["recover_legacy"] is not True
+                or mission != "CORE-CLUB-PERSIAN-MIXED" or task["profile"] != "persian_mixed"):
+            raise ValueError("Unapproved legacy recovery")
         if (not re.fullmatch(r"CORE-CLUB-[A-Z0-9-]{1,40}", mission)
                 or mission in seen or task["profile"] in profiles or task["profile"] not in PROFILES
                 or (task["after"] is not None and task["after"] not in seen)):
@@ -107,20 +111,46 @@ def eligible(raw, profile):
     return bool(re.search(r"[٠-٩０-９\u200b\u200c]", raw))
 
 
+def invoke_role(task, diagnostic, role, instruction, provider=execute_synthetic):
+    profile = task["profile"]
+    prompt = (
+        "Propose 4 to 8 synthetic Iranian mobile number strings as a plain JSON array. "
+        "Use only fictional public test values with local 0900 or international +98900 prefixes, "
+        "and malformed variants. Prefer a sequence of at least five zeros and a two-digit suffix. "
+        "Return data only, no code or commentary. "
+        f"{PROFILES[profile]} Role: {role}. {instruction}\n"
+        f"Previous result: {diagnostic or 'none'}."
+    )
+    return provider(prompt, ledger=None, call_id=f"{task['id']}-{role}",
+                    maximum_cents=1, policy=COST_POLICY)
+
+
+def sanitize_role_output(output, profile):
+    # The public ledger receives only short, eligible synthetic fixture strings,
+    # never model text, prompts or exception details.
+    import unicodedata
+    output = output.strip()
+    if output.startswith("```json\n") and output.endswith("```"):
+        output = output[8:-3].strip()
+    try:
+        values = json.loads(output)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(values, list) or not 2 <= len(values) <= 12:
+        return []
+    def synthetic(raw):
+        if not eligible(raw, profile):
+            return False
+        digits = "".join(str(unicodedata.decimal(ch)) for ch in raw if ch.isdecimal())
+        return len(digits) <= 16 and "00000" in digits
+    return sorted(set(raw for raw in values if synthetic(raw)))
+
+
 def generated_cases(task, diagnostic, provider=execute_synthetic):
     profile = task["profile"]
 
     def invoke(role, instruction):
-        prompt = (
-            "Propose 4 to 8 synthetic Iranian mobile number strings as a plain JSON array. "
-            "Use only fictional public test values with local 0900 or international +98900 prefixes, "
-            "and malformed variants. Return data only, no code or commentary. "
-            f"{PROFILES[profile]} Role: {role}. {instruction}\n"
-            f"Previous result: {diagnostic or 'none'}."
-        )
-        return provider(
-            prompt, ledger=None, call_id=f"{task['id']}-{role}", maximum_cents=1, policy=COST_POLICY
-        )
+        return invoke_role(task, diagnostic, role, instruction, provider)
 
     results = run_roles({
         role: lambda role=role, instruction=instruction: invoke(role, instruction)
@@ -193,7 +223,7 @@ def candidate_path(mission):
 
 
 def advance(queue, ledger, publisher, owner, core, base,
-            generate=generated_cases, verify=validate):
+            generate=generated_cases, verify=validate, *, durable=False, provider=execute_synthetic):
     completed = None
     waiting = None
     for task in queue:
@@ -214,6 +244,25 @@ def advance(queue, ledger, publisher, owner, core, base,
                     continue
                 completed = mission, status, url or record["url"]
             continue
+        if durable and (not state or state in {"generating", "retry_roles"}
+                        or (state == "interrupted" and task.get("recover_legacy") is True
+                            and "roles" not in record and not record.get("legacy_recovered"))):
+            after = task["after"]
+            if after and ledger.records.get(after, {}).get("state") != "passed":
+                continue
+            if state == "generating" and not ledger.previous_finished(*record["owner"]):
+                return mission, "busy", None
+            if state == "generating" and "roles" not in record:
+                ledger.save(mission, {**record, "state": "interrupted"})
+                return mission, "interrupted", None
+            result = advance_roles(task, ledger, owner, base, ROLES,
+                lambda role: invoke_role(task, "", role, ROLES[role], provider),
+                lambda output: sanitize_role_output(output, profile),
+                lambda cases: verify(cases, profile, core)[0], SEEDS[profile])
+            if result == "generated":
+                return advance([task], ledger, publisher, owner, core, base, generate, verify,
+                               durable=True, provider=provider)
+            return mission, result, None
         if state == "generating":
             if not ledger.previous_finished(*record["owner"]):
                 return mission, "busy", None
@@ -291,7 +340,7 @@ def main():
     queue_path = Path(__file__).resolve().parents[1] / "state/scheduled-missions.json"
     queue = expand_queue(parse_queue(json.loads(queue_path.read_text(encoding="utf-8"))))
     publisher = CorePublisher(core_api)
-    mission, state, url = advance(queue, ledger, publisher, owner, core, base)
+    mission, state, url = advance(queue, ledger, publisher, owner, core, base, durable=True)
     if state == "awaiting_ci":
         mission, state, url = reconcile_ci(mission, ledger, publisher)
     summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
@@ -310,7 +359,7 @@ def main():
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")
-    return int(state in {"interrupted", "validation_failed", "ci_failed", "head_changed"})
+    return int(state in {"interrupted", "validation_failed", "ci_failed", "head_changed", "retry_roles", "role_failed"})
 
 
 if __name__ == "__main__":
