@@ -27,7 +27,8 @@
   {
     "id": "CORE-CLUB-PERSIAN-MIXED",
     "profile": "persian_mixed",
-    "after": null
+    "after": null,
+    "recover_legacy": true
   },
   {
     "id": "CORE-CLUB-BIDI-CONTROLS",

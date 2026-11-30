@@ -50,3 +50,14 @@ The scheduler uses the reviewed engineering allowlist, resumes durable records b
 
 ### Safe queue expansion (LAB-01-D)
 Two explicit test-only missions reject direction controls and confusable plus characters in synthetic mobile fixtures. They are not auto-derived from the profile catalog: deploy the pinned compatible Core relay before merging the queue change. No arbitrary source generation or real customer data is authorized. Three further roadmap items remain planned with gates: event envelope compatibility, provider reconciliation, and queue recovery drill.
+
+## Durable role recovery
+
+Each role starts with a durable attempt marker and checkpoints only validated,
+synthetic fixture strings as soon as its response arrives. Successful roles
+are never called again for the same mission. A known timeout or invalid fixture
+may be retried once in a later cycle; an ambiguous runner interruption is not
+replayed automatically. A failed provider call may still be billed. The old
+Persian-mixed mission has one explicitly scoped legacy recovery authorization:
+its old output was not saved, so all four roles must be regenerated once.
+The SOL timeout is 420 seconds; a mission uses at most one batch per cycle.

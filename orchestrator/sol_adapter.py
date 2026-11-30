@@ -97,7 +97,7 @@ def execute_synthetic(prompt, *, ledger, call_id, maximum_cents, policy,
                                 "--sandbox", "read-only", "--output-last-message",
                                 str(output), prompt], cwd=work, env=env,
                                stdout=events, stderr=subprocess.DEVNULL,
-                               timeout=300, check=True)
+                               timeout=420, check=True)
             result = output.read_text()
             if not result.strip() or len(result) > 12000:
                 raise RuntimeError("Invalid SOL response")
