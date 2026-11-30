@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from core_relay import relay
 from github_missions import CorePublisher, GitHubLedger
-from scheduled_engine import advance, generated_cases, reconcile_ci, render, validate
+from scheduled_engine import advance, generated_cases, parse_queue, reconcile_ci, render, validate
 
 
 TASK = {"id": "CORE-CLUB-BOUNDARY-001", "profile": "outer_whitespace", "after": None}
@@ -38,6 +38,11 @@ class ScheduledEngineTests(unittest.TestCase):
             [TASK, SECOND], self.ledger, self.publisher, self.owner, Path("."), base,
             self.generator, self.verifier,
         )
+
+    def test_duplicate_regression_profile_is_rejected(self):
+        duplicate = {"id": "CORE-CLUB-DUPLICATE", "profile": TASK["profile"], "after": None}
+        with self.assertRaises(ValueError):
+            parse_queue([TASK, duplicate])
 
     def test_four_roles_supply_data_only(self):
         def provider(prompt, **kwargs):

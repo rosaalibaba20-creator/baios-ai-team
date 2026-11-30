@@ -12,7 +12,7 @@ from autonomous_engine import execute_mission
 from github_missions import CorePublisher, EngineeringPublisher, GitHub, GitHubLedger
 from engineering_cycle import advance_engineering
 from role_batch import run_roles
-from roadmap_queue import load_backlog, select_roadmap
+from roadmap_queue import load_backlog, select_roadmap, SUPPORTED_ENGINEERING
 from sol_adapter import execute_synthetic
 
 
@@ -46,13 +46,15 @@ SEEDS.update({"length_boundary":["0900000000","090000000000","+9890000000","+989
 
 def parse_queue(queue):
     seen = set()
+    profiles = set()
     for task in queue:
         mission = task["id"]
         if (not re.fullmatch(r"CORE-CLUB-[A-Z0-9-]{1,40}", mission)
-                or mission in seen or task["profile"] not in PROFILES
+                or mission in seen or task["profile"] in profiles or task["profile"] not in PROFILES
                 or (task["after"] is not None and task["after"] not in seen)):
             raise ValueError("Invalid or out-of-order mission specification")
         seen.add(mission)
+        profiles.add(task["profile"])
     return queue
 
 
@@ -277,17 +279,15 @@ def main():
     if state == "idle":
         backlog = load_backlog()
         image = os.environ.get("BAIOS_ENGINEERING_IMAGE")
-        enabled = [t for t in backlog["missions"] if t.get("gate") == "engineering"
-                   and t.get("execution") == "enabled" and t.get("status") == "planned"]
-        pending = next((t for t in enabled if ledger.records.get(t["id"], {}).get("state")
-                        in {"generated", "generating", "awaiting_ci", "ci_failed"}), None)
-        next_task = pending or next((t for t in enabled if t["id"] not in ledger.records), None)
+        next_task = select_roadmap(backlog, ledger.records, SUPPORTED_ENGINEERING)
+        unsupported = sum(t.get("gate") == "engineering" and t.get("execution") == "enabled"
+                          and t.get("id") not in SUPPORTED_ENGINEERING for t in backlog["missions"])
         if image and next_task:
             state = advance_engineering(next_task, ledger, EngineeringPublisher(core_api),
                                         owner, core, base, image)
             summary += f" · {next_task['id']}: {state}"
         planned = sum(m["status"] == "planned" for m in backlog["missions"])
-        summary += f" · roadmap planned={planned}; executable={bool(next_task)}"
+        summary += f" · roadmap planned={planned}; executable={bool(next_task and image)}; unsupported_enabled={unsupported}"
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")

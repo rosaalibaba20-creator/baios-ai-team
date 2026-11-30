@@ -41,3 +41,9 @@ native schedule acceptance evidence. Escalate schedule gaps longer than 45
 minutes; do not treat an absent invocation as a successful or idle cycle.
 CI observation is bounded and does not rerun the model. SOL token counters are
 CLI-reported telemetry, not verified provider billing; missing usage is unknown.
+
+## LAB-01-B/D: evidence and queue safety
+
+Each SOL attempt emits a locally generated invocation ID, the CI run/attempt and configured model/provider, with CLI-reported token counts only when available. The invocation ID is not a provider receipt; billing and provider-side correlation require independent provider evidence. Failed or missing telemetry remains unknown, never zero. No raw events or prompts are persisted in logs.
+
+The scheduler uses the reviewed engineering allowlist, resumes durable records before new engineering work and rejects duplicate mobile-regression profiles. Owner, staging and post-MVP gates are not silently enabled. The existing report-summary handler is the only approved source-code handler; adding new executable roadmap missions requires a matching review policy and tests. This change does not merge or close existing Core PRs.

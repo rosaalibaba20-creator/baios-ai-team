@@ -68,6 +68,10 @@ class SolAdapterTests(unittest.TestCase):
         records = [json.loads(line) for line in stream.getvalue().splitlines()]
         self.assertEqual([r["status"] for r in records], ["started", "completed"])
         self.assertEqual(records[-1]["usage"]["output_tokens"], 3)
+        self.assertRegex(records[0]["invocation_id"], r"^[0-9a-f]{32}$")
+        self.assertEqual(records[0]["invocation_id"], records[1]["invocation_id"])
+        self.assertEqual(records[0]["usage_status"], "unknown")
+        self.assertEqual(records[1]["usage_status"], "cli_reported")
         for secret in ("private raw event", "raw response", "private prompt", "test-only-placeholder"):
             self.assertNotIn(secret, stream.getvalue())
 
@@ -83,3 +87,24 @@ class SolAdapterTests(unittest.TestCase):
         records = [json.loads(line) for line in stream.getvalue().splitlines()]
         self.assertEqual([r["status"] for r in records], ["started", "failed"])
         self.assertIsNone(records[-1]["usage"])
+
+    @patch.dict("os.environ", {"GITHUB_RUN_ID": "123456", "GITHUB_RUN_ATTEMPT": "2"})
+    def test_run_provenance_and_distinct_invocations(self):
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            report_evidence("club-report-summary-1", "started", invocation_id="a" * 32)
+            report_evidence("club-report-summary-1", "started", invocation_id="b" * 32)
+        records = [json.loads(line) for line in stream.getvalue().splitlines()]
+        self.assertEqual(records[0]["run_id"], "123456")
+        self.assertEqual(records[0]["run_attempt"], "2")
+        self.assertNotEqual(records[0]["invocation_id"], records[1]["invocation_id"])
+
+    @patch.dict("os.environ", {"GITHUB_RUN_ID": "private text"})
+    def test_invalid_provenance_is_not_logged(self):
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            report_evidence("club-report-summary-1", "started", invocation_id="private text")
+        record = json.loads(stream.getvalue())
+        self.assertIsNone(record["run_id"])
+        self.assertIsNone(record["invocation_id"])
+        self.assertNotIn("private text", stream.getvalue())
