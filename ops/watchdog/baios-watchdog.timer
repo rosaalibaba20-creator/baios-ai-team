@@ -1,0 +1,8 @@
+[Unit]
+Description=Observe BAIOS every 15 minutes
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+Unit=baios-watchdog.service
+[Install]
+WantedBy=timers.target
