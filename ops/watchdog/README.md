@@ -13,3 +13,12 @@ The service is read-only by default. For actual failover, supply BAIOS_WATCHDOG_
 ## Acceptance
 
 Record both native schedules separately for 24 hours on reviewed deployed revisions. Require successful operational cycles, no gap exceeding 45 minutes, durable task progression, exact-head PR CI, four successful role invocations and provider-side usage reconciliation. Exclude reruns, push, pull_request and workflow_dispatch. Report unknown evidence as unknown. A host outage, API outage or lack of eligible work must not be silently counted as demonstrated development.
+
+Run the read-only native audit with explicit start/end UTC timestamps (exactly
+24 hours) and the two deployed main SHAs:
+
+    python3 orchestrator/acceptance_audit.py --start START_UTC --end END_UTC --team-sha TEAM_SHA --core-sha CORE_SHA
+
+The audit reconstructs attempt 1 of rerun workflows, checks the operational job
+as well as verification, includes both window edges when calculating gaps and
+fails closed on API errors. It never issues the full operational certificate.
