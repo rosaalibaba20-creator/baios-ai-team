@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from autonomous_engine import execute_mission
@@ -232,6 +233,31 @@ def advance(queue, ledger, publisher, owner, core, base,
     return waiting or completed or (None, "idle", None)
 
 
+def reconcile_ci(mission, ledger, publisher, *, attempts=9, interval=15, sleep=time.sleep):
+    """Observe an existing PR without generating, publishing or rerunning anything.
+
+    Poll at most nine times (two minutes of sleep by default). A pending CI
+    remains resumable by the next scheduled cycle; only exact-head evidence
+    from CorePublisher.observe_ci can mark it passed.
+    """
+    if attempts < 1 or interval < 0:
+        raise ValueError("Invalid CI polling bounds")
+    record = ledger.records[mission]
+    if record["state"] != "awaiting_ci":
+        raise ValueError("CI reconciliation requires a pending mission")
+    for index in range(attempts):
+        status, url = publisher.observe_ci(record)
+        updated = {**record, "state": status, "ci": url}
+        if updated != record:
+            ledger.save(mission, updated)
+            record = updated
+        if status != "awaiting_ci":
+            return mission, status, url or record["url"]
+        if index + 1 < attempts:
+            sleep(interval)
+    return mission, "awaiting_ci", record.get("ci") or record["url"]
+
+
 def main():
     core = Path(sys.argv[1]).resolve()
     base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
@@ -243,7 +269,10 @@ def main():
     owner = [int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])]
     queue_path = Path(__file__).resolve().parents[1] / "state/scheduled-missions.json"
     queue = expand_queue(parse_queue(json.loads(queue_path.read_text(encoding="utf-8"))))
-    mission, state, url = advance(queue, ledger, CorePublisher(core_api), owner, core, base)
+    publisher = CorePublisher(core_api)
+    mission, state, url = advance(queue, ledger, publisher, owner, core, base)
+    if state == "awaiting_ci":
+        mission, state, url = reconcile_ci(mission, ledger, publisher)
     summary = f"{mission or 'Queue'}: {state}" + (f" · {url}" if url else "")
     if state == "idle":
         backlog = load_backlog()
