@@ -62,6 +62,9 @@ def parse_queue(queue):
     profiles = set()
     for task in queue:
         mission = task["id"]
+        if "recover_legacy" in task and (task["recover_legacy"] is not True
+                or mission != "CORE-CLUB-PERSIAN-MIXED" or task["profile"] != "persian_mixed"):
+            raise ValueError("Unapproved legacy recovery")
         if (not re.fullmatch(r"CORE-CLUB-[A-Z0-9-]{1,40}", mission)
                 or mission in seen or task["profile"] in profiles or task["profile"] not in PROFILES
                 or (task["after"] is not None and task["after"] not in seen)):

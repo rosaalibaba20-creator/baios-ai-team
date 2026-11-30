@@ -64,3 +64,40 @@ class DurableRoleTests(unittest.TestCase):
         self.assertEqual(self.run_batch(ledger, lambda role: [role+"1",role+"2"]), "generated")
         self.assertEqual(ledger.records["m"]["legacy_owner"], [9,1])
         self.assertTrue(ledger.records["m"]["legacy_recovered"])
+
+class IntegratedRecoveryTests(unittest.TestCase):
+    def test_queue_resumes_only_timed_out_tester(self):
+        import json
+        from pathlib import Path
+        from unittest.mock import Mock
+        from scheduled_engine import advance
+        task = {"id":"CORE-CLUB-PERSIAN-MIXED","profile":"persian_mixed","after":None}
+        ledger = Ledger()
+        publisher = Mock()
+        publisher.publish.return_value = {"url":"pr", "head":"head", "branch":"branch","pr":1}
+        calls = []
+        def provider(prompt, **kwargs):
+            role = kwargs["call_id"].rsplit("-",1)[-1]
+            calls.append(role)
+            if role == "tester" and calls.count("tester") == 1:
+                raise TimeoutError()
+            return json.dumps(["۰9000000071","۰9000000072"])
+        def cycle(owner):
+            return advance([task], ledger, publisher, owner, Path("."), "base",
+                           verify=lambda *args: (True,""), durable=True, provider=provider)
+        self.assertEqual(cycle([1,1])[1], "retry_roles")
+        publisher.publish.assert_not_called()
+        self.assertEqual(cycle([2,1]), (task["id"],"awaiting_ci","pr"))
+        self.assertEqual(calls.count("tester"),2)
+        self.assertTrue(all(calls.count(r)==1 for r in ("architect","developer","reviewer")))
+        self.assertEqual(ledger.records[task["id"]]["state"],"awaiting_ci")
+    def test_legacy_recovery_is_scoped(self):
+        from scheduled_engine import parse_queue
+        with self.assertRaises(ValueError):
+            parse_queue([{"id":"CORE-CLUB-OTHER","profile":"persian_mixed",
+                          "after":None,"recover_legacy":True}])
+    def test_public_checkpoint_sanitizes_model_output(self):
+        import json
+        from scheduled_engine import sanitize_role_output
+        values = ["۰9000000071","091234567۸۹","private payload"]
+        self.assertEqual(sanitize_role_output(json.dumps(values),"persian_mixed"),["۰9000000071"])
