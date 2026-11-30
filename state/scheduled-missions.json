@@ -28,5 +28,15 @@
     "id": "CORE-CLUB-PERSIAN-MIXED",
     "profile": "persian_mixed",
     "after": null
+  },
+  {
+    "id": "CORE-CLUB-BIDI-CONTROLS",
+    "profile": "bidi_controls",
+    "after": null
+  },
+  {
+    "id": "CORE-CLUB-CONFUSABLE-PLUS",
+    "profile": "confusable_plus",
+    "after": null
   }
 ]
