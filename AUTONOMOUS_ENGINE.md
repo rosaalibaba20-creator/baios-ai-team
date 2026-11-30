@@ -1,6 +1,6 @@
 # BAIOS autonomous development
 
-The GitHub Actions engine checks the approved queue every 20 minutes and after
+The GitHub Actions engine checks the approved queue every 15 minutes and after
 the workflow or queue is merged. An empty or fully processed queue is idle.
 The first two missions add regression coverage for Customer Club input boundaries.
 
@@ -29,3 +29,15 @@ The first two missions add regression coverage for Customer Club input boundarie
 No customer data or private source is included in the SOL briefs. The
 owner-authorized throughput policy applies to paid calls for approved queue
 items. Actual provider charges are reported by the provider.
+
+## Scheduler recovery and acceptance
+
+Native cron is best effort; a successful check is not evidence of a continuous
+service. The team cron is offset to minutes 7, 22, 37 and 52 UTC. The paired
+Core staging schedule should run at minutes 12, 27, 42 and 57 UTC. A schedule
+change must land on the default branch to take effect. Record event, run ID,
+attempt and exact commit, and exclude manual, push and rerun events from the
+native schedule acceptance evidence. Escalate schedule gaps longer than 45
+minutes; do not treat an absent invocation as a successful or idle cycle.
+CI observation is bounded and does not rerun the model. SOL token counters are
+CLI-reported telemetry, not verified provider billing; missing usage is unknown.

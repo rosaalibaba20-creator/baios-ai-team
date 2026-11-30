@@ -18,7 +18,7 @@ on:
       - 'state/scheduled-missions.json'
       - 'state/product-roadmap-backlog.json'
   schedule:
-    - cron: '11,31,51 * * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -81,6 +81,9 @@ jobs:
           IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
           [[ "$IMAGE" =~ ^python@sha256:[0-9a-f]{64}$ ]] || exit 1
           echo "BAIOS_ENGINEERING_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Record run provenance
+        run: |
+          printf 'event=%s run_id=%s attempt=%s sha=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Advance the durable mission queue
         env:
           TEAM_TOKEN: ${{ github.token }}
