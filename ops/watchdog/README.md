@@ -24,3 +24,18 @@ as well as verification, includes both window edges when calculating gaps and
 fails closed on API errors. It never issues the full operational certificate.
 
 The watchdog exits with status 2 when a native schedule is stale, a completed run failed, a rerun needs original-attempt audit, or an observation fails. Thus systemd records a failed service rather than silently treating missing evidence as healthy. A recently started pending run is not itself an alert; its age is still checked. This is a heartbeat check, not proof of operational job completion or a delivered external alert. Configure a separate alert destination on the host if required.
+
+### Explicit observe-only installer
+
+From a reviewed checkout containing this PR, on an existing always-on Linux host:
+
+    bash ops/watchdog/install-observe-only.sh --check
+    sudo bash ops/watchdog/install-observe-only.sh --install
+    systemctl list-timers baios-watchdog.timer
+    journalctl -u baios-watchdog.service -n 20 --no-pager
+
+The check mode makes no changes. Installation requires systemd and root; it
+refuses existing conflicting units or overrides and enables only read-only
+monitoring. The installer does not obtain or configure tokens, dispatch
+workflows, or buy hosting. Inspect the journal for real observations after
+installation; a running timer alone does not prove successful API access.
