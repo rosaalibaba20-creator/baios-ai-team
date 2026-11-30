@@ -40,7 +40,17 @@ def assess(runs, now, previous_dispatch=0):
     active = any(r["status"] != "completed" for r in runs)
     recent = any(r["event"] in {"schedule","workflow_dispatch","push"} and
                  now - epoch(r["created_at"]) < COOLDOWN for r in runs)
-    return {"native_run_id": latest["id"] if latest else None,
+    if stale:
+        health = "stale"
+    elif latest["run_attempt"] != 1:
+        health = "rerun_requires_audit"
+    elif latest["status"] != "completed":
+        health = "pending"
+    elif latest["conclusion"] != "success":
+        health = "failed"
+    else:
+        health = "healthy"
+    return {"health": health, "native_run_id": latest["id"] if latest else None,
             "native_attempt": latest["run_attempt"] if latest else None,
             "native_conclusion": latest["conclusion"] if latest else None,
             "native_age_seconds": int(age) if age is not None else None,
@@ -58,6 +68,7 @@ def main():
         parser.error("Fallback requires an Actions write token")
     path = Path(args.state)
     path.parent.mkdir(parents=True, exist_ok=True)
+    unhealthy = False
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         state = json.loads(path.read_text()) if path.exists() else {}
@@ -66,6 +77,7 @@ def main():
             try:
                 runs = request(prefix + "/runs?branch=main&per_page=100", token)["workflow_runs"]
                 result = assess(runs, time.time(), state.get(key,0))
+                unhealthy = unhealthy or result["health"] not in {"healthy", "pending"}
                 result["target"] = key
                 result["observed_at"] = datetime.now(timezone.utc).isoformat()
                 result["fallback_sent"] = False
@@ -81,8 +93,11 @@ def main():
                 print(json.dumps(result), flush=True)
             except Exception as exc:
                 # Never log tokens, headers, response bodies or exception text.
-                print(json.dumps({"target":key,"observation":"unknown","error_type":type(exc).__name__}), flush=True)
+                unhealthy = True
+                print(json.dumps({"target":key,"observation":"unknown","health":"unknown",
+                                  "error_type":type(exc).__name__}), flush=True)
                 continue
+    return 2 if unhealthy else 0
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

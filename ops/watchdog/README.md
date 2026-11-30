@@ -22,3 +22,5 @@ Run the read-only native audit with explicit start/end UTC timestamps (exactly
 The audit reconstructs attempt 1 of rerun workflows, checks the operational job
 as well as verification, includes both window edges when calculating gaps and
 fails closed on API errors. It never issues the full operational certificate.
+
+The watchdog exits with status 2 when a native schedule is stale, a completed run failed, a rerun needs original-attempt audit, or an observation fails. Thus systemd records a failed service rather than silently treating missing evidence as healthy. A recently started pending run is not itself an alert; its age is still checked. This is a heartbeat check, not proof of operational job completion or a delivered external alert. Configure a separate alert destination on the host if required.
