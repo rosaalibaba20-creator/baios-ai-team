@@ -31,6 +31,14 @@ PROFILES = {
     ),
 }
 PROFILES.update({"length_boundary":"Use too-short or too-long mobile numbers, including local and international forms.","prefix_boundary":"Use incorrect country or mobile prefixes, or missing plus signs.","separator_boundary":"Use hyphens or misplaced plus signs.","persian_mixed":"Use mixed Persian and ASCII digits, without whitespace."})
+# Explicit-only profiles require the reviewed queue change and a compatible Core relay.
+EXPLICIT_ONLY = frozenset({"bidi_controls", "confusable_plus"})
+PROFILES.update({
+    "bidi_controls": "Insert one or two direction-control characters (U+061C, U+200E/U+200F, U+202A..U+202E or U+2066..U+2069) in otherwise synthetic 090000000NN or +9890000000NN numbers. Use ASCII digits.",
+    "confusable_plus": "Replace the leading ASCII plus with U+FF0B or U+FE62 in synthetic +9890000000NN numbers. Use ASCII digits.",
+})
+BIDI = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+SYNTHETIC_MOBILE = re.compile(r"(?:090000000[0-9]{2}|\+9890000000[0-9]{2})")
 COST_POLICY = {
     "live_execution_enabled": True,
     "cost_policy": "owner_authorized_no_per_call_cost_gate",
@@ -42,6 +50,10 @@ SEEDS = {
     "unsupported_unicode": ("0900000000١", "+98900000000１", "09\u200b000000001", "+۹۸۹۰\u200c۰۰۰۰۰۰۰۱"),
 }
 SEEDS.update({"length_boundary":["0900000000","090000000000","+9890000000","+9890000000000"],"prefix_boundary":["98900000001","+980900000001","00989000000001","08000000001"],"separator_boundary":["0900-0000001","+98900-0000001","09+000000001","++989000000001"],"persian_mixed":["۰9000000001","+۹۸9000000001","090۰۰۰۰۰۰۰۱"]})
+SEEDS.update({
+    "bidi_controls": ("09\u200e000000001", "\u061c+989000000002", "09000000003\u2069"),
+    "confusable_plus": ("\uff0b989000000001", "\ufe62989000000002", "\uff0b989000000003"),
+})
 
 
 def parse_queue(queue):
@@ -62,7 +74,7 @@ def expand_queue(queue):
     """Derive stable, independent missions from the approved regression catalog."""
     result = list(queue)
     represented = {task["profile"] for task in result}
-    for profile in sorted(PROFILES):
+    for profile in sorted(set(PROFILES) - EXPLICIT_ONLY):
         if profile not in represented:
             result.append({
                 "id": "CORE-CLUB-AUTO-" + profile.upper().replace("_", "-"),
@@ -72,6 +84,13 @@ def expand_queue(queue):
 
 
 def eligible(raw, profile):
+    if profile in EXPLICIT_ONLY:
+        if type(raw) is not str or not 1 <= len(raw) <= 32:
+            return False
+        if profile == "bidi_controls":
+            return (1 <= len(BIDI.findall(raw)) <= 2
+                    and bool(SYNTHETIC_MOBILE.fullmatch(BIDI.sub("", raw))))
+        return bool(re.fullmatch(r"[\uff0b\ufe62]9890000000[0-9]{2}", raw))
     if (type(raw) is not str or not 1 <= len(raw) <= 32 or not ALLOWED_CASE.fullmatch(raw)
             or not any(c.isdecimal() for c in raw)):
         return False

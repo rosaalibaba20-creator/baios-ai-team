@@ -125,6 +125,33 @@
         "tests/tests/test_baios_engineering_report_summary.py"
       ],
       "spec": "Create a new standalone standard-library Python module domains.customer_club.report_summary with function summarize_counts(new_members, returning_members). Accept only nonnegative integers excluding bool; raise ValueError otherwise. Return a dict with new_members and returning_members keys unchanged. Include unittest coverage of zero, positive, negative, bool and noninteger inputs in the approved test file. Return both complete new files. No external dependencies, I/O, or existing source changes."
+    },
+    {
+      "id": "event-envelope-compatibility",
+      "stage": 5,
+      "goal": "Trace event version, correlation and causation from DomainEvent through Outbox and replay; document gap before changes",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "Inventory field propagation and legacy event compatibility; independent replay and rollback tests before enabling any source handler."
+    },
+    {
+      "id": "sol-provider-reconciliation",
+      "stage": 13,
+      "goal": "Reconcile sanitized CLI token telemetry with provider-side billing evidence",
+      "gate": "owner",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "Match provider receipt or account-level usage window to run and invocation without logging credentials or raw prompts; distinguish measured and unknown cost."
+    },
+    {
+      "id": "queue-recovery-drill",
+      "stage": 11,
+      "goal": "Rehearse interrupted candidate, changed head, and no-op classification with synthetic runtime state",
+      "gate": "staging",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "Use isolated ledger and prove no duplicate provider charge or PR on resume; do not modify production history."
     }
   ]
 }

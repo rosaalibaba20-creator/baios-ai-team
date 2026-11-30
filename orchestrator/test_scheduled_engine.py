@@ -244,11 +244,11 @@ class ExpandedQueueTests(unittest.TestCase):
 
 class DerivedQueueTests(unittest.TestCase):
     def test_missing_profiles_are_added_once_with_stable_ids(self):
-        from scheduled_engine import expand_queue, PROFILES
+        from scheduled_engine import expand_queue, PROFILES, EXPLICIT_ONLY
         initial = [TASK, SECOND]
         expanded = expand_queue(initial)
         self.assertEqual(expanded[:2], initial)
-        self.assertEqual({task["profile"] for task in expanded}, set(PROFILES))
+        self.assertEqual({task["profile"] for task in expanded}, set(PROFILES) - EXPLICIT_ONLY)
         self.assertEqual(expand_queue(expanded), expanded)
         self.assertEqual(expand_queue(initial), expanded)
 
@@ -264,3 +264,38 @@ class DerivedQueueTests(unittest.TestCase):
                          Mock(return_value=["fixture"]), Mock(return_value=(True, "")))
         self.assertEqual(result[0], queue[2]["id"])
         self.assertEqual(result[1], "awaiting_ci")
+
+
+class ExplicitProfileTests(unittest.TestCase):
+    def test_reviewed_profiles_are_explicit_only_and_queued_once(self):
+        from scheduled_engine import EXPLICIT_ONLY, expand_queue
+        initial = expand_queue([TASK, SECOND])
+        self.assertFalse(EXPLICIT_ONLY.intersection(t["profile"] for t in initial))
+        queue = json.loads((Path(__file__).resolve().parents[1] / "state/scheduled-missions.json").read_text())
+        self.assertEqual(sum(t["profile"] in EXPLICIT_ONLY for t in queue), 2)
+        self.assertEqual(expand_queue(queue), queue)
+
+    def test_strict_new_profile_inputs(self):
+        from scheduled_engine import eligible, expected, SEEDS
+        for profile in ("bidi_controls", "confusable_plus"):
+            self.assertTrue(all(eligible(v, profile) and expected(v) is None for v in SEEDS[profile]))
+            for raw in ("09000000001", "09123456789", None, "\u200e09123456789", "\uff0b989123456789", "0900\u200e0000001ABC"):
+                self.assertFalse(eligible(raw, profile))
+        self.assertFalse(eligible("\u200e09000000001", "confusable_plus"))
+        self.assertFalse(eligible("\uff0b989000000001", "bidi_controls"))
+        self.assertFalse(eligible("\u200e09000000001", "unsupported_unicode"))
+
+    def test_fixed_renderer_and_mock_provider_for_both_profiles(self):
+        from scheduled_engine import SEEDS
+        for profile, novel in (
+            ("bidi_controls", ["\u202e09000000004", "+989000000005\u2066"]),
+            ("confusable_plus", ["\uff0b989000000004", "\ufe62989000000005"]),
+        ):
+            with self.subTest(profile=profile):
+                task = {"id": "CORE-CLUB-EXPLICIT", "profile": profile, "after": None}
+                provider = Mock(return_value=json.dumps(novel))
+                cases = generated_cases(task, "", provider)
+                self.assertEqual(provider.call_count, 4)
+                self.assertEqual(len(cases), len(SEEDS[profile]) + 2)
+                self.assertIn("normalize_mobile", render(cases))
+                self.assertTrue(all(v is not None for v in cases))
