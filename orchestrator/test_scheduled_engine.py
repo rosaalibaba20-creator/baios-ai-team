@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from core_relay import relay
 from github_missions import CorePublisher, GitHubLedger
-from scheduled_engine import advance, generated_cases, render, validate
+from scheduled_engine import advance, generated_cases, reconcile_ci, render, validate
 
 
 TASK = {"id": "CORE-CLUB-BOUNDARY-001", "profile": "outer_whitespace", "after": None}
@@ -114,6 +114,56 @@ class ScheduledEngineTests(unittest.TestCase):
         self.assertEqual(git.call_args_list[0].args[0], ["git", "merge-base", "--is-ancestor", base, "refs/remotes/origin/main"])
         verify.assert_called_once_with(cases, TASK["profile"], Path("."))
         self.publisher.prepare.assert_called_once()
+
+
+class CIReconciliationTests(unittest.TestCase):
+    def setUp(self):
+        self.ledger = MemoryLedger()
+        self.mission = TASK["id"]
+        self.ledger.records[self.mission] = {
+            **PROPOSAL, "state": "awaiting_ci", "owner": [123, 1],
+        }
+        self.publisher = Mock()
+        self.sleep = Mock()
+
+    def test_pending_then_success_is_saved_in_same_cycle(self):
+        self.publisher.observe_ci.side_effect = [
+            ("awaiting_ci", None), ("awaiting_ci", "ci"), ("passed", "ci"),
+        ]
+        result = reconcile_ci(self.mission, self.ledger, self.publisher,
+                              attempts=3, interval=15, sleep=self.sleep)
+        self.assertEqual(result, (self.mission, "passed", "ci"))
+        self.assertEqual(self.ledger.records[self.mission]["state"], "passed")
+        self.assertEqual(self.ledger.records[self.mission]["owner"], [123, 1])
+        self.assertEqual(self.sleep.call_count, 2)
+        self.publisher.publish.assert_not_called()
+
+    def test_timeout_is_bounded_and_remains_resumable(self):
+        self.publisher.observe_ci.return_value = ("awaiting_ci", "ci")
+        result = reconcile_ci(self.mission, self.ledger, self.publisher,
+                              attempts=3, sleep=self.sleep)
+        self.assertEqual(result, (self.mission, "awaiting_ci", "ci"))
+        self.assertEqual(self.publisher.observe_ci.call_count, 3)
+        self.assertEqual(self.sleep.call_count, 2)
+        self.assertEqual(self.ledger.records[self.mission]["state"], "awaiting_ci")
+
+    def test_failed_or_changed_head_cannot_pass(self):
+        for status in ("ci_failed", "head_changed", "closed"):
+            with self.subTest(status=status):
+                self.ledger.records[self.mission]["state"] = "awaiting_ci"
+                self.publisher.observe_ci.return_value = (status, None)
+                result = reconcile_ci(self.mission, self.ledger, self.publisher,
+                                      attempts=3, sleep=self.sleep)
+                self.assertEqual(result[1], status)
+                self.assertEqual(self.ledger.records[self.mission]["state"], status)
+        self.sleep.assert_not_called()
+        self.publisher.publish.assert_not_called()
+
+    def test_no_poll_for_already_completed_mission(self):
+        self.ledger.records[self.mission]["state"] = "passed"
+        with self.assertRaises(ValueError):
+            reconcile_ci(self.mission, self.ledger, self.publisher, sleep=self.sleep)
+        self.publisher.observe_ci.assert_not_called()
 
 
 class GitHubMissionsTests(unittest.TestCase):
