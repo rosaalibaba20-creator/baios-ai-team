@@ -1,0 +1,13 @@
+[Unit]
+Description=BAIOS independent schedule watchdog
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=baios-watchdog
+StateDirectory=baios-watchdog
+ExecStart=/usr/bin/python3 /opt/baios-watchdog/scheduler_watchdog.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

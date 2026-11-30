@@ -1,0 +1,15 @@
+# Independent scheduler watchdog
+
+GitHub native cron is best effort. Use an existing always-on Linux host, not a second GitHub cron, for an independent 15-minute watchdog. No new service purchase is required if a suitable host already exists. Do not treat this source tree or the included units as an installed scheduler.
+
+## Observe-only installation
+
+Copy the reviewed script to /opt/baios-watchdog/scheduler_watchdog.py, create the service account and install the included systemd units. The service runs without a token by default against the two public repositories. Inspect journalctl -u baios-watchdog.service and alert if native_stale is true, observation is unknown, or native_conclusion is failure. Store timestamps in UTC. The timer is not the native GitHub acceptance test.
+
+## Optional continuity fallback (after acceptance-policy approval)
+
+The service is read-only by default. For actual failover, supply BAIOS_WATCHDOG_TOKEN in a root-controlled 0600 environment file using a fine-grained token limited to the two repositories, Actions write only, and add --dispatch to ExecStart. Never commit a credential. The script checks for a 45-minute native gap, active runs, recent triggers and a durable cooldown before invoking workflow_dispatch. Do not enable this during a native-schedule-only acceptance window. Fallback requests may consume existing API credit and are not schedule events. A missed native event remains a failure of native acceptance even if the fallback succeeds.
+
+## Acceptance
+
+Record both native schedules separately for 24 hours on reviewed deployed revisions. Require successful operational cycles, no gap exceeding 45 minutes, durable task progression, exact-head PR CI, four successful role invocations and provider-side usage reconciliation. Exclude reruns, push, pull_request and workflow_dispatch. Report unknown evidence as unknown. A host outage, API outage or lack of eligible work must not be silently counted as demonstrated development.
