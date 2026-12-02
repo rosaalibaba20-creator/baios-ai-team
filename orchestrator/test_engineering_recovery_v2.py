@@ -28,3 +28,25 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(len(set(calls)), 2)
         self.assertIsNone(select_roadmap({"missions": [task]}, ledger.records, {task["id"]}))
+
+    def test_successful_recovery_checkpoints_candidate(self):
+        task = {"id": "club-report-summary", "gate": "engineering",
+                "execution": "enabled", "allowed_paths": ["x.py"], "spec": "synthetic"}
+        ledger = Ledger({"state": "validation_failed"})
+        with patch("engineering_cycle.reviewed_manifest", side_effect=lambda x: x):
+            result = advance_engineering(task, ledger, None, [3, 1], None, "base", "image",
+                                         lambda *args: {"x.py": "pass"}, lambda *args: (True, ""))
+        self.assertEqual(result, "awaiting_core_branch")
+        self.assertEqual(ledger.records[task["id"]]["state"], "generated")
+        self.assertEqual(ledger.records[task["id"]]["recovery_batches"], 1)
+
+    def test_interrupted_recovery_never_replays_provider(self):
+        task = {"id": "club-report-summary", "gate": "engineering",
+                "execution": "enabled", "allowed_paths": ["x.py"], "spec": "synthetic"}
+        ledger = Ledger({"state": "generating", "owner": [3, 1], "recovery_batches": 1})
+        ledger.previous_finished = lambda *args: True
+        def forbidden(*args):
+            self.fail("Interrupted provider request must not be replayed")
+        self.assertEqual(advance_engineering(task, ledger, None, [4, 1], None, "base", "image",
+                                             forbidden, forbidden), "interrupted")
+        self.assertEqual(ledger.records[task["id"]]["recovery_batches"], 1)
