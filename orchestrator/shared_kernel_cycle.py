@@ -31,3 +31,20 @@ def advance_shared_kernel(ledger, owner, core, base, image, validate=validate_is
     state = "offline_passed" if passed else "offline_failed"
     ledger.save(MISSION, {**started, "state": state})
     return state
+
+
+def advance_or_observe(ledger, owner, core, base, image, validate=validate_isolated):
+    """One canonical mission; retained incomplete receipts fail closed, never replay."""
+    legacy = "shared-kernel-validation-v1"
+    if legacy in ledger.records:
+        # This alternate mission was never released. Do not silently replay it.
+        return "offline_interrupted"
+    if MISSION not in ledger.records:
+        return advance_shared_kernel(ledger, owner, core, base, image, validate)
+    record = ledger.records[MISSION]
+    if record.get("base") != base or base != CORE_BASE:
+        return "head_changed"
+    state = record.get("state")
+    if state in ("offline_passed", "offline_failed"):
+        return state
+    return "offline_interrupted"
