@@ -77,7 +77,8 @@ c.mode === "continuity" &&
 c.recovery_enabled === "true",
 stale: 2700,
 cooldown: 2700,
-maximum: 32
+maximum: 32,
+approval: c.team_rearm_approval ? JSON.parse(c.team_rearm_approval) : null
 };
 }
 
@@ -128,6 +129,8 @@ function recoveryReview(state, approval, failedRun, ledgerRecord, target, latest
       failedRun?.run_attempt !== 1 || failedRun?.head_sha !== approval.old_sha ||
       approval.new_sha !== target.sha || latestMain !== target.sha ||
       approval.old_sha === approval.new_sha ||
+      !/^[a-f0-9]{40}$/.test(approval.old_sha) || !/^[a-f0-9]{40}$/.test(approval.new_sha) ||
+      failedRun?.head_branch !== "main" ||
       !ledgerRecord || ledgerRecord.state !== "validation_failed" ||
       ledgerRecord.owner?.[0] !== failedRun.id || ledgerRecord.owner?.[1] !== 1 ||
       (ledgerRecord.recovery_batches ?? 0) !== 0) return "BLOCKED";
@@ -202,6 +205,21 @@ jobs.jobs.some(j =>
 j.name === t.job &&
 j.conclusion === "success"
 );
+}
+
+// Read-only recovery review; never mutates the lock or sends dispatch.
+if (t.repo === "baios-ai-team" && state?.status === "dispatch_accepted") {
+  report.rearm_review = "NO_APPROVAL";
+  if (c.approval) {
+    const approval = c.approval;
+    if (approval.repo === t.repo && /^[0-9]{1,20}$/.test(approval.failed_run_id)) {
+      const failed = await github(env, `${base}/actions/runs/${approval.failed_run_id}/attempts/1`);
+      const raw = await github(env, `${base}/contents/state/runtime-missions.json?ref=baios-agent-state`);
+      if (raw.encoding !== "base64" || typeof raw.content !== "string") throw new Error("INVALID_LEDGER");
+      const ledger = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw.content.replace(/\s/g, "")), c => c.charCodeAt(0))));
+      report.rearm_review = recoveryReview(state, approval, failed, ledger["club-report-summary"], t, branch.commit.sha);
+    } else report.rearm_review = "BLOCKED";
+  }
 }
 
 if (!c.enabled) {
