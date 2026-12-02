@@ -10,7 +10,9 @@ class WatchdogRearmEvidenceTests(unittest.TestCase):
         old, recovered, current, head = "a"*40, "b"*40, "c"*40, "d"*40
         state = dict(repo="baios-ai-team", status="dispatch_accepted",
                      last_run_id=None, last_dispatch_at=1767225600)
-        reservation = dict(repo=state["repo"], status="dispatch_accepted", dispatch_at=state["last_dispatch_at"])
+        reservation = dict(repo=state["repo"], status="dispatch_accepted", dispatch_at=state["last_dispatch_at"],
+                           workflow="autonomous-engine.yml",event_type="recovery_request",
+                           http=204,created_at=state["last_dispatch_at"]+2)
         failure = run(1,old,"workflow_dispatch","failure","2026-01-01T00:00:02Z")
         recovery = run(2,recovered,"push","success","2026-01-01T01:00:00Z")
         current_run = run(3,current,"push","success","2026-01-01T02:00:00Z")
@@ -58,4 +60,11 @@ class WatchdogRearmEvidenceTests(unittest.TestCase):
             with self.subTest(index=index,key=key):
                 args = self.evidence()
                 args[index][key] = value
+                self.assertEqual(review(*args),"blocked")
+
+    def test_reject_invalid_dispatch_receipt(self):
+        for key,value in [("http",500),("workflow","other.yml"),("event_type","schedule"),("created_at",0)]:
+            with self.subTest(key=key):
+                args = self.evidence()
+                args[1][key] = value
                 self.assertEqual(review(*args),"blocked")
