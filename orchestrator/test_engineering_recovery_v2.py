@@ -1,0 +1,30 @@
+import unittest
+from unittest.mock import patch
+from engineering_cycle import advance_engineering
+from roadmap_queue import select_roadmap
+
+class Ledger:
+    def __init__(self, record):
+        self.records = {"club-report-summary": record}
+    def save(self, mission, record):
+        self.records[mission] = record
+
+class RecoveryTests(unittest.TestCase):
+    def test_failed_batch_is_bounded_and_quarantined(self):
+        task = {"id": "club-report-summary", "gate": "engineering",
+                "execution": "enabled", "status": "planned", "allowed_paths": ["x.py"], "spec": "synthetic"}
+        ledger = Ledger({"state": "validation_failed"})
+        calls = []
+        def generate(spec, paths, call_id):
+            calls.append(call_id)
+            return {"x.py": "pass"}
+        def validate(*args):
+            return False, "Independent acceptance failed"
+        self.assertEqual(select_roadmap({"missions": [task]}, ledger.records, {task["id"]}), task)
+        with patch("engineering_cycle.reviewed_manifest", side_effect=lambda x: x):
+            self.assertEqual(advance_engineering(task, ledger, None, [1, 1], None, "base", "image", generate, validate), "validation_failed")
+            self.assertEqual(ledger.records[task["id"]]["last_failure"], "acceptance")
+            self.assertEqual(advance_engineering(task, ledger, None, [2, 1], None, "base", "image", generate, validate), "quarantined")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(set(calls)), 2)
+        self.assertIsNone(select_roadmap({"missions": [task]}, ledger.records, {task["id"]}))
