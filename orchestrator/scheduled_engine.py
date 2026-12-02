@@ -359,21 +359,9 @@ def main():
                                         owner, core, base, image)
             summary += f" · {next_task['id']}: {state}"
         elif image:
-            from shared_kernel_cycle import MISSION as SHARED_ACCEPTANCE, advance_shared_kernel
-            if SHARED_ACCEPTANCE not in ledger.records:
-                state = advance_shared_kernel(ledger, owner, core, base, image)
-                summary += f" · {SHARED_ACCEPTANCE}: {state}"
-        elif image and ledger.records.get(CONSENT_PROBE, {}).get("state") == "passed":
-            from durable_shared_validation import MISSION as SHARED_VALIDATION, advance_shared_validation
-            if SHARED_VALIDATION not in ledger.records:
-                state = advance_shared_validation(ledger, owner, core, base, image)
-                summary += f" · {SHARED_VALIDATION}: {state}"
-            else:
-                recorded = ledger.records[SHARED_VALIDATION].get("state")
-                # A retained failed or interrupted checkpoint must not look like a successful idle cycle.
-                state = "offline_passed" if recorded == "offline_passed" else (
-                    "offline_failed" if recorded == "offline_failed" else "offline_interrupted")
-                summary += f" · {SHARED_VALIDATION}: {state}"
+            from shared_kernel_cycle import MISSION as SHARED_ACCEPTANCE, advance_or_observe
+            state = advance_or_observe(ledger, owner, core, base, image)
+            summary += f" · {SHARED_ACCEPTANCE}: {state}"
         planned = sum(m["status"] == "planned" for m in backlog["missions"])
         summary += f" · roadmap planned={planned}; executable={bool(next_task and image)}; unsupported_enabled={unsupported}"
         from roadmap_readiness import readiness_counts
@@ -381,7 +369,7 @@ def main():
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")
-    return int(state in {"interrupted", "validation_failed", "quarantined", "ci_failed", "head_changed", "retry_roles", "role_failed", "preflight_failed", "offline_failed"})
+    return int(state in {"interrupted", "validation_failed", "quarantined", "ci_failed", "head_changed", "retry_roles", "role_failed", "preflight_failed", "offline_failed", "offline_interrupted"})
 
 
 if __name__ == "__main__":
