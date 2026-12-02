@@ -122,8 +122,16 @@ class FourRoleProductTests(unittest.TestCase):
 
     def test_failed_predecessor_blocks_second_and_no_new_charge(self):
         from four_role_product import FIRST,SECOND,advance_queue
-        self.ledger.records[FIRST.id]={"state":"quarantined"}
+        self.ledger.records[FIRST.id]={"state":"quarantined","base":CORE_BASE,"authorization":AUTHORIZATION}
         self.assertEqual(advance_queue(self.ledger,self.publisher,[1,1],None,CORE_BASE,"image",
             self.provider,self.validate),(FIRST.id,"quarantined"))
         self.assertNotIn(SECOND.id,self.ledger.records)
+        self.provider.assert_not_called()
+
+    def test_wrong_authorization_cannot_reconcile_ci_or_inherit_terminal_state(self):
+        for state in ("awaiting_ci","ci_failed","passed","quarantined"):
+            with self.subTest(state=state):
+                self.ledger.records[MISSION]={"state":state,"base":CORE_BASE,"authorization":"other"}
+                self.assertEqual(self.advance(),"head_changed")
+        self.publisher.observe_ci.assert_not_called()
         self.provider.assert_not_called()
