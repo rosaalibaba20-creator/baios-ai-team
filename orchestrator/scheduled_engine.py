@@ -350,7 +350,11 @@ def main():
         next_task = select_roadmap(backlog, ledger.records, SUPPORTED_ENGINEERING)
         unsupported = sum(t.get("gate") == "engineering" and t.get("execution") == "enabled"
                           and t.get("id") not in SUPPORTED_ENGINEERING for t in backlog["missions"])
-        if image and next_task:
+        from consent_live_probe import MISSION as CONSENT_PROBE, advance_consent_probe
+        if image and CONSENT_PROBE not in ledger.records and ledger.records.get("club-report-summary", {}).get("state") == "passed":
+            state = advance_consent_probe(ledger, owner, core, base, image, execute_synthetic)
+            summary += f" · {CONSENT_PROBE}: {state}"
+        elif image and next_task:
             state = advance_engineering(next_task, ledger, EngineeringPublisher(core_api),
                                         owner, core, base, image)
             summary += f" · {next_task['id']}: {state}"
@@ -359,7 +363,7 @@ def main():
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")
-    return int(state in {"interrupted", "validation_failed", "quarantined", "ci_failed", "head_changed", "retry_roles", "role_failed"})
+    return int(state in {"interrupted", "validation_failed", "quarantined", "ci_failed", "head_changed", "retry_roles", "role_failed", "preflight_failed"})
 
 
 if __name__ == "__main__":
