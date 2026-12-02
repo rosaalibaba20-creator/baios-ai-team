@@ -1,12 +1,13 @@
 """Generate untrusted engineering proposals from synthetic specifications only."""
 import json
+import re
 from patch_manifest import validate_manifest
 from sol_adapter import execute_synthetic
 
 def generate_patch(spec, allowed_paths, call_id, provider=execute_synthetic):
     paths = sorted(allowed_paths)
     prompt = ("Return a JSON object mapping approved Python file paths to complete "
-              "proposed file contents. No shell commands, credentials or real data. "
+              "proposed file contents. Return exactly one JSON object, without prose. No shell commands, credentials or real data. "
               "Use only this synthetic specification: " + spec
               + "\nApproved paths: " + json.dumps(paths))
     raw = provider(prompt, ledger=None, call_id=call_id, maximum_cents=1,
@@ -19,6 +20,15 @@ def generate_patch(spec, allowed_paths, call_id, provider=execute_synthetic):
                 raise ValueError("Duplicate output key")
             result[key] = value
         return result
+    if not isinstance(raw, str) or len(raw) > 12000:
+        raise ValueError("Invalid proposal response")
+    raw = raw.strip()
+    # Accept only a complete, single JSON fence; never extract JSON from prose.
+    fenced = re.fullmatch(r"\x60{3}(?:json)?[ \t]*\r?\n(.*?)\r?\n\x60{3}", raw, flags=re.DOTALL)
+    if fenced:
+        raw = fenced.group(1)
     changes = json.loads(raw, object_pairs_hook=unique)
     validate_manifest(changes, allowed_paths)
+    if set(changes) != set(allowed_paths):
+        raise ValueError("All mission files must be supplied")
     return changes
