@@ -18,7 +18,8 @@ class WatchdogRearmEvidenceTests(unittest.TestCase):
         ledger = dict(state="passed",owner=[2,1],consumed_authorization="synthetic",
                       recovery_batches=2,prior_quarantine={"state":"quarantined"},pr=4,head=head)
         ci = dict(id=5,head_sha=head,pr=4,status="completed",conclusion="success",event="pull_request",
-                  successful_jobs=["Memory tests","PostgreSQL integration tests"])
+                  successful_jobs=["Memory tests","PostgreSQL integration tests"],
+                  path=".github/workflows/tests.yml",run_attempt=1,created_at="2026-01-01T01:30:00Z")
         approval = dict(repo=state["repo"],dispatch_at=state["last_dispatch_at"],old_sha=old,
                         new_sha=current,failed_run_id=1,recovery_run_id=2,recovery_sha=recovered,
                         core_pr=4,core_head=head,core_ci_run_id=5,current_run_id=3)
@@ -44,6 +45,16 @@ class WatchdogRearmEvidenceTests(unittest.TestCase):
     def test_inconsistent_reservation_or_historical_failure(self):
         for index,key,value in [(1,"dispatch_at",0),(2,"conclusion","success"),
                                 (6,"prior_quarantine",{}),(7,"head_sha","e"*40)]:
+            with self.subTest(index=index,key=key):
+                args = self.evidence()
+                args[index][key] = value
+                self.assertEqual(review(*args),"blocked")
+
+    def test_reject_replayed_or_mismatched_core_ci(self):
+        for index,key,value in [(7,"run_attempt",2),(7,"path",".github/workflows/other.yml"),
+                                (7,"created_at","2025-12-31T23:00:00Z"),
+                                (9,"created_at","2026-01-01T01:10:00Z"),
+                                (11,"new_sha","invalid")]:
             with self.subTest(index=index,key=key):
                 args = self.evidence()
                 args[index][key] = value
