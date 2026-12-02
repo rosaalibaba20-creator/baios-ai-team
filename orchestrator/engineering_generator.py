@@ -3,6 +3,7 @@ import json
 import re
 from patch_manifest import validate_manifest
 from sol_adapter import execute_synthetic
+from publication_review import SOURCE, TEST
 
 def generate_patch(spec, allowed_paths, call_id, provider=execute_synthetic):
     paths = sorted(allowed_paths)
@@ -10,6 +11,21 @@ def generate_patch(spec, allowed_paths, call_id, provider=execute_synthetic):
               "proposed file contents. Return exactly one JSON object, without prose. No shell commands, credentials or real data. "
               "Use only this synthetic specification: " + spec
               + "\nApproved paths: " + json.dumps(paths))
+    if set(paths) == {SOURCE, TEST}:
+        prompt += (
+            "\nMandatory publication policy: source must contain exactly one function "
+            "summarize_counts(new_members, returning_members), with no imports, annotations, "
+            "decorators, defaults, docstrings, assignments or helper functions. "
+            "Use only if, raise, return, comparisons, and/or/not, and dictionary literals. "
+            "Only names new_members, returning_members, type, int, ValueError are allowed. "
+            "Only type() and ValueError() calls are allowed. Check exact type with "
+            "type(new_members) is not int and the corresponding returning_members check "
+            "combined with or. Reject negative counts using < 0. "
+            "Use exactly the error text Invalid counts. "
+            "Only integer literal 0 and string literals new_members, returning_members, "
+            "Invalid counts are needed in source. Return both approved complete files; "
+            "test file will be replaced by trusted tests before publication."
+        )
     raw = provider(prompt, ledger=None, call_id=call_id, maximum_cents=1,
                    policy={"live_execution_enabled": True,
                            "cost_policy": "owner_authorized_no_per_call_cost_gate"})
