@@ -78,3 +78,20 @@ class FourRoleProductTests(unittest.TestCase):
         self.assertTrue(approved_source(SOURCE_CODE))
         self.assertFalse(approved_source("import os\n"+SOURCE_CODE))
         self.assertFalse(approved_source(SOURCE_CODE.replace("current - previous","previous - current")))
+
+    def test_explicit_rejection_is_terminal(self):
+        self.provider.side_effect=[json.dumps("reject")]
+        self.assertEqual(self.advance(),"quarantined")
+        self.assertEqual(self.advance([2,1]),"quarantined")
+        self.assertEqual(self.provider.call_count,1)
+    def test_restart_cannot_spend_second_correction(self):
+        self.ledger.records[MISSION]={"state":"generating","owner":[1,1],"base":CORE_BASE,
+            "authorization":AUTHORIZATION,"roles":{
+                "architect":{"status":"passed","attempts":2},
+                "developer":{"status":"invalid","attempts":1}}}
+        self.assertEqual(self.advance([2,1]),"quarantined")
+        self.provider.assert_not_called()
+    def test_invalid_manifest_harness_cannot_publish(self):
+        self.provider.side_effect=[self.answers[0],json.dumps("import os"),json.dumps("import os")]
+        self.assertEqual(self.advance(),"quarantined")
+        self.publisher.prepare_manifest.assert_not_called()
