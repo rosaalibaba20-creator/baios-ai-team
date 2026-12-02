@@ -52,8 +52,13 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
             else:
                 ok, diagnostic = validate(core, changes, paths, image)
                 reason = {"Isolated validation failed": "isolated_tests", "Independent acceptance failed": "acceptance", "No independent acceptance harness for source mission": "missing_harness"}.get(diagnostic, "validation")
-        except (ValueError, SyntaxError, subprocess.TimeoutExpired, OSError):
-            ok, reason = False, "proposal_or_environment"
+        except (subprocess.SubprocessError, OSError, RuntimeError):
+            # Provider or environment failure may have an ambiguous outcome. Never replay it.
+            ledger.save(mission, {**started, "state": "interrupted",
+                                  "last_failure": "ambiguous_execution", "attempt": attempt})
+            return "interrupted"
+        except (ValueError, SyntaxError):
+            ok, reason = False, "invalid_proposal"
         if ok:
             # Public runtime ledger must contain only the bounded synthetic manifest.
             if mission != "club-report-summary":
@@ -62,5 +67,6 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
             return "awaiting_core_branch"
         ledger.save(mission, {**started, "last_failure": reason, "attempt": attempt})
         feedback = "\nPrevious proposal failed validation: " + reason + ". Correct the proposal."
-    ledger.save(mission, {**started, "state": "validation_failed", "last_failure": reason, "attempt": 2})
-    return "validation_failed"
+    terminal = "quarantined" if recovery else "validation_failed"
+    ledger.save(mission, {**started, "state": terminal, "last_failure": reason, "attempt": 2})
+    return terminal
