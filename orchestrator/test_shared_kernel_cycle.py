@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock
-from shared_kernel_cycle import CORE_BASE, MISSION, PREDECESSORS, advance_shared_kernel
+from shared_kernel_cycle import CORE_BASE, MISSION, PREDECESSORS, advance_shared_kernel, advance_or_observe
 
 class Ledger:
     def __init__(self, records=None):
@@ -46,3 +46,27 @@ class SharedKernelCycleTests(unittest.TestCase):
         mock = Mock()
         self.assertEqual(self.run_mission(ledger, mock), "already_recorded")
         mock.assert_not_called()
+
+    def test_scheduler_observation_never_replays_terminal_or_incomplete_receipts(self):
+        for stored, expected in (
+            ("offline_passed", "offline_passed"),
+            ("offline_failed", "offline_failed"),
+            ("offline_interrupted", "offline_interrupted"),
+            ("offline_running", "offline_interrupted"),
+        ):
+            with self.subTest(stored=stored):
+                ledger = self.ledger()
+                ledger.records[MISSION] = {"state": stored, "base": CORE_BASE}
+                validate = Mock()
+                self.assertEqual(advance_or_observe(ledger,[1,1],"core",CORE_BASE,"image",validate),expected)
+                validate.assert_not_called()
+                self.assertEqual(ledger.writes, [])
+    def test_scheduler_observation_rejects_alternate_receipt_and_changed_core(self):
+        ledger = self.ledger()
+        validate = Mock()
+        ledger.records["shared-kernel-validation-v1"] = {"state": "offline_passed", "base": CORE_BASE}
+        self.assertEqual(advance_or_observe(ledger,[1,1],"core",CORE_BASE,"image",validate),"offline_interrupted")
+        ledger.records.pop("shared-kernel-validation-v1")
+        ledger.records[MISSION] = {"state": "offline_passed", "base": CORE_BASE}
+        self.assertEqual(advance_or_observe(ledger,[1,1],"core","changed","image",validate),"head_changed")
+        validate.assert_not_called()
