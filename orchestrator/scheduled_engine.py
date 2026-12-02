@@ -358,6 +358,11 @@ def main():
             state = advance_engineering(next_task, ledger, EngineeringPublisher(core_api),
                                         owner, core, base, image)
             summary += f" · {next_task['id']}: {state}"
+        elif image and ledger.records.get("shared-kernel-acceptance-v1", {}).get("state") == "offline_passed":
+            from four_role_delta_contract import MISSION as DELTA_MISSION
+            from four_role_delta_cycle import advance_delta
+            state = advance_delta(ledger, EngineeringPublisher(core_api), owner, core, base, image, execute_synthetic)
+            summary += f" · {DELTA_MISSION}: {state}"
         elif image:
             from shared_kernel_cycle import MISSION as SHARED_ACCEPTANCE, advance_or_observe
             state = advance_or_observe(ledger, owner, core, base, image)
