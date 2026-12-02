@@ -1,0 +1,120 @@
+{
+  "purpose": "Historical read-only evidence snapshot; timestamp association is not proof of dispatch identity; candidate is NOT approval.",
+  "state": {
+    "repo": "baios-ai-team",
+    "status": "dispatch_accepted",
+    "last_dispatch_at": 1796166313,
+    "last_run_id": null,
+    "lock_until": 1796169013
+  },
+  "reservation": {
+    "id": 659,
+    "repo": "baios-ai-team",
+    "workflow": "autonomous-engine.yml",
+    "event_type": "recovery_request",
+    "status": "dispatch_accepted",
+    "dispatch_at": 1796166313,
+    "http": 204,
+    "created_at": 1796166315
+  },
+  "failure": {
+    "id": 46766338885,
+    "head_sha": "85431b3794788adacf8cec16f09caedce3b94d9c",
+    "head_branch": "main",
+    "path": ".github/workflows/autonomous-engine.yml",
+    "event": "workflow_dispatch",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "failure",
+    "created_at": "2026-12-01T23:05:15Z"
+  },
+  "failure_jobs": {
+    "verify": "success",
+    "cycle": "failure"
+  },
+  "recovery": {
+    "id": 46886379029,
+    "head_sha": "144e25d4a28a02d126c8b98bdbba5bf27480dd91",
+    "head_branch": "main",
+    "path": ".github/workflows/autonomous-engine.yml",
+    "event": "push",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-02T12:57:30Z"
+  },
+  "recovery_jobs": {
+    "verify": "success",
+    "cycle": "success"
+  },
+  "ledger": {
+    "state": "passed",
+    "owner": [
+      46886379029,
+      1
+    ],
+    "consumed_authorization": "club-report-summary-pr16-probe-46882605283",
+    "recovery_batches": 2,
+    "prior_quarantine": {
+      "attempt": 2,
+      "base": "82e17e0881ef7a1d8114281f4f8babe7a77a6574",
+      "last_failure": "manifest_review",
+      "owner": [
+        46881229571,
+        1
+      ],
+      "recovery_batches": 1,
+      "state": "quarantined"
+    },
+    "pr": 126,
+    "head": "31a7e76db037872df3865cb356f8c80d6116cf94",
+    "base": "82e17e0881ef7a1d8114281f4f8babe7a77a6574",
+    "ci": "https://github.com/rosaalibaba20-creator/baios-core/actions/runs/46891710985"
+  },
+  "core_ci": {
+    "id": 46891710985,
+    "head_sha": "31a7e76db037872df3865cb356f8c80d6116cf94",
+    "head_branch": "agent/auto-roadmap-club-report-summary",
+    "path": ".github/workflows/tests.yml",
+    "event": "pull_request",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-02T13:27:43Z",
+    "pr": 126,
+    "successful_jobs": [
+      "PostgreSQL integration tests",
+      "Memory tests"
+    ]
+  },
+  "current_main": "05dabd94b638cfcef07cae9e7c3d5ad9ed861b39",
+  "current_run": {
+    "id": 46902144171,
+    "head_sha": "05dabd94b638cfcef07cae9e7c3d5ad9ed861b39",
+    "head_branch": "main",
+    "path": ".github/workflows/autonomous-engine.yml",
+    "event": "push",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-02T14:24:08Z"
+  },
+  "current_jobs": {
+    "verify": "success",
+    "cycle": "success"
+  },
+  "candidate": {
+    "repo": "baios-ai-team",
+    "dispatch_at": 1796166313,
+    "old_sha": "85431b3794788adacf8cec16f09caedce3b94d9c",
+    "new_sha": "05dabd94b638cfcef07cae9e7c3d5ad9ed861b39",
+    "failed_run_id": 46766338885,
+    "recovery_run_id": 46886379029,
+    "recovery_sha": "144e25d4a28a02d126c8b98bdbba5bf27480dd91",
+    "core_pr": 126,
+    "core_head": "31a7e76db037872df3865cb356f8c80d6116cf94",
+    "core_ci_run_id": 46891710985,
+    "current_run_id": 46902144171
+  },
+  "approval": null
+}
