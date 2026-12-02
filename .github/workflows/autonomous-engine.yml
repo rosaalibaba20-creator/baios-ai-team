@@ -12,8 +12,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/autonomous-engine.yml'
-      - 'orchestrator/scheduled_engine.py'
-      - 'orchestrator/github_missions.py'
+      - 'orchestrator/**'
       - 'state/team-state.json'
       - 'state/scheduled-missions.json'
       - 'state/product-roadmap-backlog.json'
