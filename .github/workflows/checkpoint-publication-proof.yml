@@ -99,3 +99,5 @@ jobs:
           require(pr["draft"] and pr["head"]["sha"] == sha and pr["base"]["ref"] == "main", "Draft proof mismatch")
           record("DRAFT PR HTTP 201: " + pr["html_url"])
           PY
+
+# Queue a new run after the repository secret was updated.
