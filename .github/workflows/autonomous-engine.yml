@@ -280,7 +280,7 @@ jobs:
       group: baios-autonomous-engine
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 45
     environment: baios-core-pr
     permissions:
       actions: read
