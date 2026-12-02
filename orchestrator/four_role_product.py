@@ -98,7 +98,9 @@ def advance_product(ledger, publisher, owner, core, base, image,
     if previous and (previous.get("base")!=base or previous.get("authorization")!=AUTHORIZATION):
         return "head_changed"
     saved={k:dict(v) for k,v in previous.get("roles",{}).items()}
-    if set(saved)-set(ROLES):
+    if set(saved)-set(ROLES) or any(type(v.get("attempts")) is not int or not 1<=v["attempts"]<=2 for v in saved.values()):
+        return "quarantined"
+    if sum(v["attempts"] for v in saved.values())>5 or sum(v["attempts"]==2 for v in saved.values())>1:
         return "quarantined"
     record={**previous,"owner":owner,"base":base,"authorization":AUTHORIZATION,
             "mode":"four_role_product","state":"generating","roles":saved}
@@ -124,6 +126,9 @@ def advance_product(ledger, publisher, owner, core, base, image,
                 return "interrupted"
             attempts=receipt.get("attempts",0)
             while attempts<2:
+                if attempts and any(v.get("attempts",0)>1 for k,v in saved.items() if k!=role):
+                    persist("quarantined")
+                    return "quarantined"
                 attempts+=1
                 saved[role]={"status":"running","attempts":attempts,"owner":owner}
                 persist("generating")
@@ -135,6 +140,10 @@ def advance_product(ledger, publisher, owner, core, base, image,
                     saved[role]["status"]="uncertain"
                     persist("interrupted")
                     return "interrupted"
+                if role in ("architect","reviewer") and isinstance(raw,str) and raw.strip()=='"reject"':
+                    saved[role]["status"]="rejected"
+                    persist("quarantined")
+                    return "quarantined"
                 if valid(role,raw):
                     saved[role]["status"]="passed"
                     persist("generating")
