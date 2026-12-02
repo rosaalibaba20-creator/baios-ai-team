@@ -359,8 +359,8 @@ def main():
                                         owner, core, base, image)
             summary += f" · {next_task['id']}: {state}"
         elif image and ledger.records.get("shared-kernel-acceptance-v1", {}).get("state") == "offline_passed":
-            from four_role_product import MISSION as PRODUCT_MISSION, advance_product
-            state = advance_product(ledger, EngineeringPublisher(core_api), owner, core, base, image)
+            from four_role_product import advance_queue
+            PRODUCT_MISSION, state = advance_queue(ledger, EngineeringPublisher(core_api), owner, core, base, image)
             summary += f" · {PRODUCT_MISSION}: {state}"
         elif image:
             from shared_kernel_cycle import MISSION as SHARED_ACCEPTANCE, advance_or_observe
