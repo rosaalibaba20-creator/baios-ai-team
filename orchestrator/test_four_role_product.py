@@ -143,3 +143,21 @@ class FourRoleProductTests(unittest.TestCase):
             self.provider,self.validate),(FIRST.id,"head_changed"))
         self.assertNotIn(SECOND.id,self.ledger.records)
         self.provider.assert_not_called()
+
+    def test_write_preflight_denial_never_charges_model(self):
+        from github_missions import GitHubError
+        self.publisher.preflight_write.side_effect=GitHubError("POST git/trees",403)
+        self.assertEqual(self.advance(),"publication_preflight_blocked")
+        self.assertNotIn(MISSION,self.ledger.records)
+        self.provider.assert_not_called()
+        self.publisher.prepare_manifest.assert_not_called()
+    def test_publication_denial_preserves_completed_roles_for_resume(self):
+        from github_missions import GitHubError
+        self.publisher.prepare_manifest.side_effect=GitHubError("POST git/trees",403)
+        self.assertEqual(self.advance(),"publication_blocked")
+        self.assertEqual(self.ledger.records[MISSION]["state"],"generated")
+        self.assertEqual(self.provider.call_count,4)
+        self.publisher.prepare_manifest.side_effect=None
+        self.assertEqual(self.advance([2,1]),"awaiting_ci")
+        self.assertEqual(self.provider.call_count,4)
+        self.publisher.preflight_write.assert_called_once_with(CORE_BASE)

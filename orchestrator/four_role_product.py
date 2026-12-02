@@ -166,6 +166,12 @@ def advance_product(ledger, publisher, owner, core, base, image,
         if any(saved.get(role,{}).get("status")!="passed" for role in ROLES):
             return "quarantined"
     else:
+        if any(saved.get(role, {}).get("status") != "passed" for role in ROLES):
+            try:
+                publisher.preflight_write(base)
+            except Exception:
+                # No model call, no new receipt; retry only the non-paid capability check.
+                return "publication_preflight_blocked"
         for role in ROLES:
             receipt=saved.get(role,{})
             if receipt.get("status")=="passed":
@@ -217,8 +223,12 @@ def advance_product(ledger, publisher, owner, core, base, image,
             return "quarantined"
         persist("generated")
     changes={contract.source:contract.source_code,contract.test:contract.trusted_test}
-    publisher.prepare_manifest(mission,base,changes,set(changes))
-    proposal=publisher.publish_manifest(mission,base,changes,set(changes))
+    try:
+        publisher.prepare_manifest(mission,base,changes,set(changes))
+        proposal=publisher.publish_manifest(mission,base,changes,set(changes))
+    except Exception:
+        # Keep the generated checkpoint, never repay for completed role work.
+        return "publication_blocked"
     if proposal is None:
         return "awaiting_core_branch"
     record.update(proposal)
