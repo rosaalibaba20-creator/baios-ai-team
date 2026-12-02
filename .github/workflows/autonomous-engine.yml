@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/autonomous-engine.yml'
       - 'orchestrator/**'
+      - 'cloudflare/**'
       - 'state/scheduled-missions.json'
       - 'state/product-roadmap-backlog.json'
   push:
@@ -33,6 +34,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s orchestrator -v
+      - name: Watchdog safety tests
+        run: node --test cloudflare/watchdog.test.mjs
       - name: Real isolated container smoke test
         run: |
           docker pull python:3.12-slim
