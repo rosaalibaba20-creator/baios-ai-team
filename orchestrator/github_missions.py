@@ -181,6 +181,24 @@ class CorePublisher:
 
 class EngineeringPublisher(CorePublisher):
     """Publish only a previously validated, explicitly scoped manifest."""
+    def preflight_write(self, base):
+        """Test the runtime token's Git-tree write capability without changing refs.
+
+        Recreate an identical tree using one existing, pinned blob. This does
+        not prove permission to create commits, refs or pull requests.
+        """
+        parent = self.api.request("git/commits/" + base)
+        path = "src/domains/customer_club/report.py"
+        blob = self.api.request("contents/" + path + "?ref=" + base)
+        if blob.get("type") != "file" or blob.get("path") != path:
+            raise RuntimeError("Preflight blob mismatch")
+        tree = self.api.request("git/trees", method="POST", data={
+            "base_tree": parent["tree"]["sha"],
+            "tree": [{"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]}],
+        })
+        if tree.get("sha") != parent["tree"]["sha"]:
+            raise RuntimeError("Preflight changed tree")
+
     def prepare_manifest(self, mission, base, changes, allowed_paths):
         from patch_manifest import validate_manifest, verify_manifest
         import re
