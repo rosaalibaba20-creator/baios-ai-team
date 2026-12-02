@@ -369,7 +369,11 @@ def main():
                 state = advance_shared_validation(ledger, owner, core, base, image)
                 summary += f" · {SHARED_VALIDATION}: {state}"
             else:
-                summary += f" · {SHARED_VALIDATION}: {ledger.records[SHARED_VALIDATION].get('state')}"
+                recorded = ledger.records[SHARED_VALIDATION].get("state")
+                # A retained failed or interrupted checkpoint must not look like a successful idle cycle.
+                state = "offline_passed" if recorded == "offline_passed" else (
+                    "offline_failed" if recorded == "offline_failed" else "offline_interrupted")
+                summary += f" · {SHARED_VALIDATION}: {state}"
         planned = sum(m["status"] == "planned" for m in backlog["missions"])
         summary += f" · roadmap planned={planned}; executable={bool(next_task and image)}; unsupported_enabled={unsupported}"
         from roadmap_readiness import readiness_counts
