@@ -24,7 +24,7 @@ def generate_patch(spec, allowed_paths, call_id, provider=execute_synthetic):
         raise ValueError("Invalid proposal response")
     raw = raw.strip()
     # Accept only a complete, single JSON fence; never extract JSON from prose.
-    fenced = re.fullmatch(r"```(?:json)?[ \\t]*\\r?\\n(.*?)\\r?\\n```", raw, flags=re.DOTALL)
+    fenced = re.fullmatch(r"\x60{3}(?:json)?[ \t]*\r?\n(.*?)\r?\n\x60{3}", raw, flags=re.DOTALL)
     if fenced:
         raw = fenced.group(1)
     changes = json.loads(raw, object_pairs_hook=unique)
