@@ -57,6 +57,31 @@ print("BAIOS_ACCEPTANCE_COMPLETED")
             checked = runner(command, capture_output=True, timeout=120)
             if checked.returncode != 0 or b"BAIOS_ACCEPTANCE_COMPLETED" not in checked.stdout:
                 return False, "Independent acceptance failed"
+        elif "src/domains/customer_club/returning_delta.py" in changes:
+            from four_role_delta_contract import manifest, PATHS
+            if changes != manifest() or set(allowed_paths) != set(PATHS):
+                return False, "Unreviewed returning delta manifest"
+            harness = """from domains.customer_club.returning_delta import returning_delta
+for a, b in [(0,0), (9,4), (3,10), (10**30,1), (1,10**30)]:
+    assert returning_delta(a,b) == a-b
+for a,b in [(True,0),(0,False),(-1,0),(0,-1),(1.0,0),(0,'1'),(None,0)]:
+    try:
+        returning_delta(a,b)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid count accepted")
+print("BAIOS_DELTA_ACCEPTANCE_COMPLETED")
+"""
+            command = ["docker", "run", "--rm", "--pull=never", "--network=none",
+                       "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                       "--user=65534:65534", "--pids-limit=64", "--memory=512m", "--cpus=1",
+                       "--tmpfs=/tmp:rw,noexec,nosuid,size=64m",
+                       "-v", f"{workspace}:/work:ro", "-w", "/work",
+                       "-e", "PYTHONPATH=/work/src", "-e", "PYTHONDONTWRITEBYTECODE=1",
+                       image, "python", "-c", harness]
+            checked = runner(command, capture_output=True, timeout=120)
+            if checked.returncode != 0 or b"BAIOS_DELTA_ACCEPTANCE_COMPLETED" not in checked.stdout:
+                return False, "Independent acceptance failed"
         elif any(path.startswith("src/") for path in changes):
             return False, "No independent acceptance harness for source mission"
         return True, ""
