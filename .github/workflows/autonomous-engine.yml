@@ -64,14 +64,25 @@ jobs:
           PYTHONPATH=orchestrator python3 - <<'PY'
           import os
           from pathlib import Path
-          from consent_boundary_contract import TEST_PATH, TRUSTED_TEST, reviewed_consent_manifest
+          from offline_consent_rehearsal import rehearse_consent
           from isolated_validation import validate_isolated
-          manifest = reviewed_consent_manifest({TEST_PATH: TRUSTED_TEST})
-          assert manifest is not None
-          passed, reason = validate_isolated(Path("consent-core").resolve(), manifest, {TEST_PATH}, os.environ["IMAGE"])
-          if not passed:
-              raise SystemExit(reason)
+          core = Path("consent-core").resolve()
+          image = os.environ["IMAGE"]
+          calls = []
+          def tracked_validation(*args):
+              calls.append(1)
+              return validate_isolated(*args)
+          waiting, status = rehearse_consent(core, image, {}, tracked_validation)
+          assert waiting == {} and status == "waiting_for_predecessor" and not calls
+          original = {"club-report-summary": {"state": "passed"}}
+          updated, status = rehearse_consent(core, image, original, tracked_validation)
+          assert status == "offline_passed"
+          assert updated["club-consent"] == {"state": "offline_passed", "mode": "synthetic_rehearsal"}
+          assert "club-consent" not in original
+          repeated, status = rehearse_consent(core, image, updated, tracked_validation)
+          assert repeated == updated and status == "already_recorded" and len(calls) == 1
           print("BAIOS_CONSENT_OFFLINE_ACCEPTANCE_PASSED")
+          print("BAIOS_OFFLINE_SEQUENCE_NO_REPLAY_PASSED")
           PY
 
   cycle:
