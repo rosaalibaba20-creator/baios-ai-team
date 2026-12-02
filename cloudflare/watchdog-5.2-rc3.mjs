@@ -129,6 +129,11 @@ function recoveryReview(state, approval, failedRun, ledgerRecord, target, latest
       failedRun?.run_attempt !== 1 || failedRun?.head_sha !== approval.old_sha ||
       approval.new_sha !== target.sha || latestMain !== target.sha ||
       approval.old_sha === approval.new_sha ||
+      failedRun?.path !== ".github/workflows/" + target.workflow ||
+      !Number.isSafeInteger(state.last_dispatch_at) || state.last_dispatch_at <= 0 ||
+      !Number.isFinite(epoch(failedRun?.created_at)) ||
+      epoch(failedRun.created_at) < state.last_dispatch_at - 10 ||
+      epoch(failedRun.created_at) > state.last_dispatch_at + 300 ||
       !/^[a-f0-9]{40}$/.test(approval.old_sha) || !/^[a-f0-9]{40}$/.test(approval.new_sha) ||
       failedRun?.head_branch !== "main" ||
       !ledgerRecord || ledgerRecord.state !== "validation_failed" ||
@@ -217,7 +222,12 @@ if (t.repo === "baios-ai-team" && state?.status === "dispatch_accepted") {
       const raw = await github(env, `${base}/contents/state/runtime-missions.json?ref=baios-agent-state`);
       if (raw.encoding !== "base64" || typeof raw.content !== "string") throw new Error("INVALID_LEDGER");
       const ledger = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw.content.replace(/\s/g, "")), c => c.charCodeAt(0))));
-      report.rearm_review = recoveryReview(state, approval, failed, ledger["club-report-summary"], t, branch.commit.sha);
+      const jobs = await github(env, `${base}/actions/runs/${approval.failed_run_id}/attempts/1/jobs?per_page=100`);
+      const verified = failed.path === ".github/workflows/" + t.workflow &&
+        Array.isArray(jobs.jobs) && jobs.jobs.some(j => j.name === t.job &&
+          j.status === "completed" && j.conclusion === "failure" &&
+          j.run_id === failed.id && j.run_attempt === 1);
+      report.rearm_review = verified ? recoveryReview(state, approval, failed, ledger["club-report-summary"], t, branch.commit.sha) : "BLOCKED";
     } else report.rearm_review = "BLOCKED";
   }
 }
