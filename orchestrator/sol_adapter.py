@@ -49,7 +49,7 @@ def usage_evidence(events):
 def report_evidence(call_id, status, usage=None, *, invocation_id=None):
     # Never emit raw events, model output, environment variables or prompts.
     safe_id = call_id if isinstance(call_id, str) and re.fullmatch(
-        r"(?:CORE-CLUB-[A-Z0-9-]{1,40}-(?:architect|developer|tester|reviewer)|club-report-summary-(?:recovery-1-)?[12]|ROADMAP-[A-Z0-9-]{1,40}-[12])", call_id
+        r"(?:CORE-CLUB-[A-Z0-9-]{1,40}-(?:architect|developer|tester|reviewer)|club-report-summary-(?:(?:recovery-1-)?[12]|recovery-2-1)|ROADMAP-[A-Z0-9-]{1,40}-[12])", call_id
     ) else "redacted"
     def numeric_env(key):
         value = os.environ.get(key, "")
