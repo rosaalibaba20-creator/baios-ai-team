@@ -42,3 +42,29 @@ class EngineeringGeneratorTests(unittest.TestCase):
         raw = '```json\n{"tests/tests/test_example.py":"x=1","tests/tests/test_example.py":"x=2"}\n```'
         with self.assertRaises(ValueError):
             generate_patch("Synthetic", {"tests/tests/test_example.py"}, "test", Mock(return_value=raw))
+
+    def test_publication_policy_is_explicit_in_source_mission_prompt(self):
+        import json
+        from publication_review import SOURCE, TEST, reviewed_manifest
+        source = (
+            'def summarize_counts(new_members, returning_members):\n'
+            '    if type(new_members) is not int or type(returning_members) is not int:\n'
+            '        raise ValueError("Invalid counts")\n'
+            '    if new_members < 0 or returning_members < 0:\n'
+            '        raise ValueError("Invalid counts")\n'
+            '    return {"new_members": new_members, "returning_members": returning_members}\n'
+        )
+        provider = Mock(return_value=json.dumps({SOURCE: source, TEST: "pass"}))
+        result = generate_patch("Synthetic counts", {SOURCE, TEST}, "test", provider)
+        prompt = provider.call_args.args[0]
+        for required in ("Mandatory publication policy", "no imports, annotations",
+                         "Only type() and ValueError() calls", "Invalid counts",
+                         "Return both approved complete files"):
+            self.assertIn(required, prompt)
+        self.assertIsNotNone(reviewed_manifest(result))
+
+    def test_policy_not_injected_for_unrelated_paths(self):
+        path = "tests/tests/test_example.py"
+        provider = Mock(return_value='{"tests/tests/test_example.py":"x=1"}')
+        generate_patch("Synthetic", {path}, "test", provider)
+        self.assertNotIn("Mandatory publication policy", provider.call_args.args[0])
