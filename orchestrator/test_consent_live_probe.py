@@ -57,3 +57,49 @@ class ConsentLiveProbeTests(unittest.TestCase):
         self.ledger.records[MISSION] = {"state": "generating"}
         self.assertEqual(self.run_probe(), "already_recorded")
         self.provider.assert_not_called()
+
+
+    def test_lost_final_acknowledgement_never_replays(self):
+        original_save = self.ledger.save
+        def save(mission, record):
+            if record["state"] == "passed":
+                raise RuntimeError("Synthetic final checkpoint unavailable")
+            original_save(mission, record)
+        self.ledger.save = save
+        with self.assertRaises(RuntimeError):
+            self.run_probe()
+        self.assertEqual(self.ledger.records[MISSION]["state"], "generating")
+        self.assertEqual(self.run_probe(), "already_recorded")
+        self.provider.assert_called_once()
+
+    def test_two_stale_github_ledgers_cannot_both_consume_authorization(self):
+        import base64
+        from github_missions import GitHubLedger
+
+        initial = {"club-report-summary": {"state": "passed"}}
+        shared = {"sha": "initial", "content": base64.b64encode(json.dumps(initial).encode()).decode()}
+
+        def request(path, *, method="GET", data=None, missing=False):
+            if method == "GET":
+                if path.startswith("git/ref/"):
+                    return {"object": {"sha": "branch-head"}}
+                return shared.copy()
+            if data["sha"] != shared["sha"]:
+                raise RuntimeError("Synthetic compare-and-swap conflict")
+            shared.update(sha=shared["sha"] + "-next", content=data["content"])
+            return {"content": {"sha": shared["sha"]}}
+
+        api = Mock()
+        api.request.side_effect = request
+        first, second = GitHubLedger(api, "workflow"), GitHubLedger(api, "workflow")
+        first.load()
+        second.load()
+        self.assertEqual(advance_consent_probe(first, [1, 1], None, CORE_BASE, "image",
+                                              self.provider, self.validate), "passed")
+        with self.assertRaises(RuntimeError):
+            advance_consent_probe(second, [2, 1], None, CORE_BASE, "image",
+                                  self.provider, self.validate)
+        second.load()
+        self.assertEqual(advance_consent_probe(second, [2, 1], None, CORE_BASE, "image",
+                                              self.provider, self.validate), "already_recorded")
+        self.provider.assert_called_once()
