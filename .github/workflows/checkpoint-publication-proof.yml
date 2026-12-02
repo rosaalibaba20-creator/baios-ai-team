@@ -50,6 +50,19 @@ jobs:
               except urllib.error.HTTPError as error:
                   if allow_missing and error.code == 404:
                       return None
+                  reason = ""
+                  try:
+                      reason = json.load(error).get("message", "").strip().lower()
+                  except (ValueError, AttributeError):
+                      pass
+                  allowed = {"resource not accessible by personal access token",
+                             "resource not accessible by integration", "must have admin rights to repository",
+                             "you must have push access to this repository", "bad credentials", "forbidden"}
+                  accepted = error.headers.get("X-Accepted-GitHub-Permissions", "").lower()
+                  if accepted in {"contents=write", "pull_requests=write", "actions=read"}:
+                      record("Required permission: " + accepted)
+                  if reason in allowed:
+                      record("GitHub reported: " + reason)
                   sys.exit(f"{method} {path}: HTTP {error.code}")
           def record(line):
               print(line, flush=True)
