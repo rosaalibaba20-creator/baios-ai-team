@@ -1,0 +1,88 @@
+name: BAIOS checkpoint publication proof
+on:
+  push:
+    branches: [ops/checkpoint-publication-proof-v1]
+    paths: [.github/workflows/checkpoint-publication-proof.yml]
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'rosaalibaba20-creator/baios-ai-team' && github.ref == 'refs/heads/ops/checkpoint-publication-proof-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: baios-autonomous-engine
+      cancel-in-progress: false
+    environment: baios-core-pr
+    steps:
+      - name: Publish pinned validated checkpoint without model calls
+        env:
+          CORE_RUNTIME_TOKEN: ${{ secrets.BAIOS_CORE_PR_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, sys, urllib.error, urllib.request
+          repo = "rosaalibaba20-creator/baios-core"
+          branch = "agent/checkpoint-publication-proof-v1"
+          parent = "82e17e0881ef7a1d8114281f4f8babe7a77a6574"
+          checkpoint = "a36f489cb3ec81bb87ef9de93887f4c6379a58ad"
+          tree_sha = "ab415d7b8dcaf470813c2eb8ba46ae2c3149187e"
+          blobs = {
+              "src/domains/customer_club/returning_delta.py": "825f2f4a83dadf90ae831103dbd100c1e51bb4ac",
+              "tests/tests/test_baios_engineering_returning_delta.py": "b755bff8a00eeccbb95579e0d38a4a157f7c84da",
+          }
+          def require(ok, label):
+              if not ok:
+                  sys.exit(label)
+          def call(path, payload=None, allow_missing=False):
+              method = "GET" if payload is None else "POST"
+              req = urllib.request.Request(
+                  "https://api.github.com/repos/" + repo + "/" + path,
+                  headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+                           "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "baios-checkpoint-proof",
+                           "Content-Type": "application/json"},
+                  data=None if payload is None else json.dumps(payload).encode(), method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      result = json.load(response)
+                      if payload is not None:
+                          require(response.status == 201, "Unexpected success status: " + path)
+                      return result
+              except urllib.error.HTTPError as error:
+                  if allow_missing and error.code == 404:
+                      return None
+                  sys.exit(f"{method} {path}: HTTP {error.code}")
+          def record(line):
+              print(line, flush=True)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+                  stream.write(line + "\n")
+          token = os.environ.get("CORE_RUNTIME_TOKEN")
+          require(token, "Existing baios-core-pr environment token was not supplied")
+          run_url = "https://github.com/rosaalibaba20-creator/baios-ai-team/actions/runs/" + os.environ["GITHUB_RUN_ID"]
+          require(call("git/ref/heads/main")["object"]["sha"] == parent, "Pinned Core baseline changed")
+          saved = call("commits/" + checkpoint)
+          actual = {f["filename"]: f["sha"] for f in saved["files"] if f["status"] == "added"}
+          require(actual == blobs and len(saved["files"]) == len(blobs)
+                  and [p["sha"] for p in saved["parents"]] == [parent]
+                  and saved["commit"]["tree"]["sha"] == tree_sha, "Validated checkpoint mismatch")
+          require(call("git/ref/heads/" + branch, allow_missing=True) is None,
+                  "Proof branch exists; inspect it before repeating")
+          base_tree = call("git/commits/" + parent)["tree"]["sha"]
+          tree = call("git/trees", {"base_tree": base_tree, "tree": [
+              {"path": path, "mode": "100644", "type": "blob", "sha": sha} for path, sha in blobs.items()]})
+          require(tree["sha"] == tree_sha, "Publication tree differs from checkpoint")
+          record("TREE HTTP 201: " + tree_sha)
+          commit = call("git/commits", {"message": "BAIOS: publish validated checkpoint from Actions\n\n" + run_url,
+                                         "tree": tree_sha, "parents": [parent]})
+          sha = commit["sha"]
+          require(sha != checkpoint and commit["tree"]["sha"] == tree_sha, "Proof commit mismatch")
+          record("COMMIT HTTP 201: " + sha)
+          ref = call("git/refs", {"ref": "refs/heads/" + branch, "sha": sha})
+          require(ref["object"]["sha"] == sha, "Proof ref mismatch")
+          record("REF HTTP 201: " + branch)
+          pr = call("pulls", {"title": "BAIOS: runtime publication proof for validated returning-delta checkpoint",
+                              "head": branch, "base": "main", "draft": True,
+                              "body": "Automated publication of the exact validated checkpoint without SOL. "
+                                      "Operator-relayed #129 is not proof. Evidence-only draft; do not merge.\n\n" + run_url})
+          require(pr["draft"] and pr["head"]["sha"] == sha and pr["base"]["ref"] == "main", "Draft proof mismatch")
+          record("DRAFT PR HTTP 201: " + pr["html_url"])
+          PY
