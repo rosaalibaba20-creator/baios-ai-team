@@ -25,3 +25,42 @@ test('conditional update accepts matching claim',async()=>{
  const env={DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})}};
  await load().setState(env,{repo:'team'},'reconciled','123','dispatch_accepted',42);
 });
+
+const rc3 = await readFile(new URL('./watchdog-5.2-rc3.mjs', import.meta.url),'utf8');
+function loadRC3() {
+ const context=vm.createContext({Date,JSON,Error});
+ vm.runInContext(rc3.replace('export default {','globalThis.worker = {')+'\nglobalThis.api={config,recoveryReview};',context);
+ return context.api;
+}
+const oldSHA='a'.repeat(40), newSHA='b'.repeat(40);
+function fixture(){
+ return [{status:'dispatch_accepted',last_dispatch_at:42},{repo:'baios-ai-team',dispatch_at:42,failed_run_id:'123',old_sha:oldSHA,new_sha:newSHA},{id:123,event:'workflow_dispatch',status:'completed',conclusion:'failure',run_attempt:1,head_sha:oldSHA,head_branch:'main'},{state:'validation_failed',owner:[123,1],recovery_batches:0},{repo:'baios-ai-team',sha:newSHA},newSHA];
+}
+test('RC3 exact approved failure is eligible for review only',()=>{
+ assert.equal(loadRC3().recoveryReview(...fixture()),'ELIGIBLE_FOR_OPERATOR_REARM');
+});
+for(const [name,index,patch] of [
+ ['ambiguous state',0,{status:'dispatch_uncertain'}],
+ ['stale approval',1,{dispatch_at:41}],
+ ['wrong run',1,{failed_run_id:'124'}],
+ ['wrong branch',2,{head_branch:'dev'}],
+ ['rerun',2,{run_attempt:2}],
+ ['success',2,{conclusion:'success'}],
+ ['wrong old SHA',2,{head_sha:newSHA}],
+ ['interrupted mission',3,{state:'interrupted'}],
+ ['already recovered',3,{recovery_batches:1}],
+ ['wrong mission owner',3,{owner:[124,1]}],
+ ['wrong repository',4,{repo:'baios-core'}],
+ ['wrong target SHA',4,{sha:oldSHA}]
+]){
+ test('RC3 blocks '+name,()=>{
+   const args=fixture();Object.assign(args[index],patch);
+   assert.equal(loadRC3().recoveryReview(...args),'BLOCKED');
+ });
+}
+test('RC3 blocks missing approval and changed main',()=>{
+ const args=fixture();args[1]=null;
+ assert.equal(loadRC3().recoveryReview(...args),'BLOCKED');
+ const other=fixture();other[5]=oldSHA;
+ assert.equal(loadRC3().recoveryReview(...other),'BLOCKED');
+});
