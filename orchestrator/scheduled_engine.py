@@ -358,12 +358,18 @@ def main():
             state = advance_engineering(next_task, ledger, EngineeringPublisher(core_api),
                                         owner, core, base, image)
             summary += f" · {next_task['id']}: {state}"
+        elif image:
+            from shared_kernel_cycle import MISSION as SHARED_ACCEPTANCE, advance_or_observe
+            state = advance_or_observe(ledger, owner, core, base, image)
+            summary += f" · {SHARED_ACCEPTANCE}: {state}"
         planned = sum(m["status"] == "planned" for m in backlog["missions"])
         summary += f" · roadmap planned={planned}; executable={bool(next_task and image)}; unsupported_enabled={unsupported}"
+        from roadmap_readiness import readiness_counts
+        summary += " · readiness=" + json.dumps(readiness_counts(backlog, ledger.records, SUPPORTED_ENGINEERING), sort_keys=True)
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")
-    return int(state in {"interrupted", "validation_failed", "quarantined", "ci_failed", "head_changed", "retry_roles", "role_failed", "preflight_failed"})
+    return int(state in {"interrupted", "validation_failed", "quarantined", "ci_failed", "head_changed", "retry_roles", "role_failed", "preflight_failed", "offline_failed", "offline_interrupted"})
 
 
 if __name__ == "__main__":

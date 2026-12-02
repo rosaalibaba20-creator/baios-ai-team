@@ -85,6 +85,194 @@ jobs:
           print("BAIOS_OFFLINE_SEQUENCE_NO_REPLAY_PASSED")
           PY
 
+      - name: Real isolated Shared Kernel compatibility acceptance
+        run: |
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          export IMAGE
+          PYTHONPATH=orchestrator python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from shared_kernel_contract import TEST_PATH, TRUSTED_TEST, reviewed_shared_manifest
+          from isolated_validation import validate_isolated
+          manifest = reviewed_shared_manifest({TEST_PATH: TRUSTED_TEST})
+          assert manifest is not None
+          passed, reason = validate_isolated(Path("consent-core").resolve(), manifest, {TEST_PATH}, os.environ["IMAGE"])
+          if not passed:
+              raise SystemExit(reason)
+          print("BAIOS_SHARED_KERNEL_OFFLINE_ACCEPTANCE_PASSED")
+          PY
+
+  migration-acceptance:
+    name: Pinned Core PostgreSQL migration acceptance
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: baios_test
+          POSTGRES_PASSWORD: baios_test
+          POSTGRES_DB: baios_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U baios_test -d baios_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: rosaalibaba20-creator/baios-core
+          ref: 82e17e0881ef7a1d8114281f4f8babe7a77a6574
+          path: migration-core
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install baseline test dependencies
+        working-directory: migration-core
+        run: python -m pip install -e . -r requirements.txt
+      - name: Execute reviewed migration and restore acceptance
+        env:
+          BAIOS_TEST_POSTGRES_URL: postgresql://baios_test:baios_test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/baios_test
+          BAIOS_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          PYTHONPATH=orchestrator python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from migration_acceptance_contract import acceptance_args, verify_report
+          core = Path("migration-core").resolve()
+          base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
+          assert os.environ.get("BAIOS_TEST_POSTGRES_URL")
+          assert os.environ.get("BAIOS_TEST_POSTGRES_CONTAINER")
+          env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+          subprocess.run([sys.executable, *acceptance_args(base)], cwd=core, env=env, check=True, timeout=420)
+          root = ElementTree.parse(core / "migration-acceptance.xml")
+          if not verify_report(root):
+              raise SystemExit("Incomplete or failed migration acceptance")
+          print("BAIOS_MIGRATION_ACCEPTANCE_PASSED cases=" + str(len(root.findall(".//testcase"))))
+          PY
+
+      - name: Execute reviewed Role Matrix against in-memory Core API
+        run: |
+          PYTHONPATH=orchestrator python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from migration_acceptance_contract import CORE_BASE
+          from role_matrix_contract import TEST_PATH, TRUSTED_TEST, reviewed_role_manifest
+          core = Path("migration-core").resolve()
+          base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
+          if base != CORE_BASE:
+              raise SystemExit("Role Matrix baseline mismatch")
+          manifest = reviewed_role_manifest({TEST_PATH: TRUSTED_TEST})
+          if manifest is None:
+              raise SystemExit("Unreviewed role manifest")
+          target = core / TEST_PATH
+          if target.exists() or target.is_symlink():
+              raise SystemExit("Role Matrix test path already exists")
+          target.write_text(manifest[TEST_PATH], encoding="utf-8")
+          env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH" and not k.startswith("BAIOS_")}
+          subprocess.run([sys.executable, "-m", "pytest", "-q", TEST_PATH,
+                          "--junitxml=role-matrix-acceptance.xml"],
+                         cwd=core, env=env, check=True, timeout=120)
+          root = ElementTree.parse(core / "role-matrix-acceptance.xml")
+          cases = root.findall(".//testcase")
+          expected = {
+              "test_unauthenticated_denied",
+              "test_reader_cannot_enroll_or_record",
+              "test_writer_cannot_read_owner_reports",
+              "test_owner_cannot_read_individual_members",
+              "test_service_cannot_confirm_human_action_or_be_owner",
+              "test_audit_records_access_decisions",
+              "test_audit_failure_blocks_allowed_write",
+              "test_no_credentials_in_error_or_logs",
+          }
+          if len(cases) != len(expected) or {c.get("name") for c in cases} != expected or any(
+              c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped")
+          ):
+              raise SystemExit("Incomplete or failed Role Matrix acceptance")
+          print("BAIOS_ROLE_MATRIX_ACCEPTANCE_PASSED cases=" + str(len(cases)))
+          PY
+
+      - name: Execute human approval and audit regression acceptance
+        env:
+          BAIOS_TEST_POSTGRES_URL: postgresql://baios_test:baios_test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/baios_test
+          BAIOS_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          PYTHONPATH=orchestrator python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from approval_audit_contract import acceptance_args, verify_report
+          core = Path("migration-core").resolve()
+          base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
+          assert os.environ.get("BAIOS_TEST_POSTGRES_URL")
+          assert os.environ.get("BAIOS_TEST_POSTGRES_CONTAINER")
+          env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+          report = core / "approval-audit-acceptance.xml"
+          report.unlink(missing_ok=True)
+          subprocess.run([sys.executable, *acceptance_args(base)], cwd=core, env=env, check=True, timeout=180)
+          root = ElementTree.parse(report)
+          if not verify_report(root):
+              raise SystemExit("Incomplete or failed approval audit acceptance")
+          print("BAIOS_APPROVAL_AUDIT_ACCEPTANCE_PASSED cases=" + str(len(root.findall(".//testcase"))))
+          PY
+
+      - name: Execute event envelope and durable delivery acceptance
+        env:
+          BAIOS_TEST_POSTGRES_URL: postgresql://baios_test:baios_test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/baios_test
+          BAIOS_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          PYTHONPATH=orchestrator python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from event_envelope_contract import acceptance_args, verify_report
+          core = Path("migration-core").resolve()
+          base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
+          assert os.environ.get("BAIOS_TEST_POSTGRES_URL")
+          assert os.environ.get("BAIOS_TEST_POSTGRES_CONTAINER")
+          env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+          report = core / "event-envelope-acceptance.xml"
+          report.unlink(missing_ok=True)
+          subprocess.run([sys.executable, *acceptance_args(base)], cwd=core, env=env, check=True, timeout=180)
+          root = ElementTree.parse(report)
+          if not verify_report(root):
+              raise SystemExit("Incomplete or failed event envelope acceptance")
+          print("BAIOS_EVENT_ENVELOPE_ACCEPTANCE_PASSED cases=" + str(len(root.findall(".//testcase"))))
+          PY
+
+      - name: Execute A1 Owner read-only recommendation acceptance
+        env:
+          BAIOS_TEST_POSTGRES_URL: postgresql://baios_test:baios_test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/baios_test
+          BAIOS_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          PYTHONPATH=orchestrator python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from a1_owner_contract import acceptance_args, verify_report
+          core = Path("migration-core").resolve()
+          base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
+          if not os.environ.get("BAIOS_TEST_POSTGRES_URL"):
+              raise SystemExit("Missing synthetic PostgreSQL service")
+          env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+          report = core / "a1-owner-acceptance.xml"
+          report.unlink(missing_ok=True)
+          subprocess.run([sys.executable, *acceptance_args(base)], cwd=core, env=env, check=True, timeout=120)
+          root = ElementTree.parse(report)
+          if not verify_report(root):
+              raise SystemExit("Incomplete or failed A1 Owner acceptance")
+          print("BAIOS_A1_OWNER_ACCEPTANCE_PASSED cases=" + str(len(root.findall(".//testcase"))))
+          PY
+
   cycle:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: verify
