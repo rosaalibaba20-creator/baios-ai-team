@@ -29,24 +29,44 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
             return "awaiting_core_branch"
         ledger.save(mission, {**record, **proposal, "state": "awaiting_ci"})
         return "awaiting_ci"
-    if state:
+    # Permit one bounded recovery batch after a known validation failure.
+    # Never replay an interrupted or ambiguous provider request.
+    recovery = record.get("recovery_batches", 0)
+    if state == "validation_failed":
+        if recovery >= 1:
+            ledger.save(mission, {**record, "state": "quarantined"})
+            return "quarantined"
+        recovery += 1
+    elif state:
         return state
-    started = {"state": "generating", "owner": owner, "base": base}
+    started = {"state": "generating", "owner": owner, "base": base,
+               "recovery_batches": recovery}
     ledger.save(mission, started)
-    feedback = ""
+    feedback = "\nPrevious batch failed validation; correct the proposal." if recovery else ""
     for attempt in range(1, 3):
         try:
-            changes = generate(task["spec"] + feedback, paths, f"{mission}-{attempt}")
+            changes = generate(task["spec"] + feedback, paths, f"{mission}-recovery-{recovery}-{attempt}" if recovery else f"{mission}-{attempt}")
             changes = reviewed_manifest(changes)
-            ok = changes is not None and validate(core, changes, paths, image)[0]
-        except (ValueError, SyntaxError, subprocess.TimeoutExpired, OSError):
-            ok = False
+            if changes is None:
+                ok, reason = False, "manifest_review"
+            else:
+                ok, diagnostic = validate(core, changes, paths, image)
+                reason = {"Isolated validation failed": "isolated_tests", "Independent acceptance failed": "acceptance", "No independent acceptance harness for source mission": "missing_harness"}.get(diagnostic, "validation")
+        except (subprocess.SubprocessError, OSError, RuntimeError):
+            # Provider or environment failure may have an ambiguous outcome. Never replay it.
+            ledger.save(mission, {**started, "state": "interrupted",
+                                  "last_failure": "ambiguous_execution", "attempt": attempt})
+            return "interrupted"
+        except (ValueError, SyntaxError):
+            ok, reason = False, "invalid_proposal"
         if ok:
             # Public runtime ledger must contain only the bounded synthetic manifest.
             if mission != "club-report-summary":
                 raise ValueError("Public ledger source mission is not approved")
             ledger.save(mission, {**started, "state": "generated", "changes": changes})
             return "awaiting_core_branch"
-        feedback = "\nPrevious proposal failed validation. Correct the proposal."
-    ledger.save(mission, {**started, "state": "validation_failed"})
-    return "validation_failed"
+        ledger.save(mission, {**started, "last_failure": reason, "attempt": attempt})
+        feedback = "\nPrevious proposal failed validation: " + reason + ". Correct the proposal."
+    terminal = "quarantined" if recovery else "validation_failed"
+    ledger.save(mission, {**started, "state": terminal, "last_failure": reason, "attempt": 2})
+    return terminal
