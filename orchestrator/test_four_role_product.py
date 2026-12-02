@@ -95,3 +95,35 @@ class FourRoleProductTests(unittest.TestCase):
         self.provider.side_effect=[self.answers[0],json.dumps("import os"),json.dumps("import os")]
         self.assertEqual(self.advance(),"quarantined")
         self.publisher.prepare_manifest.assert_not_called()
+
+    def test_queue_requires_first_exact_head_ci_before_second(self):
+        from four_role_product import FIRST,SECOND,advance_queue
+        self.assertEqual(advance_queue(self.ledger,self.publisher,[1,1],None,CORE_BASE,"image",
+            self.provider,self.validate),(FIRST.id,"awaiting_ci"))
+        self.assertEqual(self.provider.call_count,4)
+        self.publisher.observe_ci.return_value=("awaiting_ci",None)
+        self.assertEqual(advance_queue(self.ledger,self.publisher,[2,1],None,CORE_BASE,"image",
+            self.provider,self.validate),(FIRST.id,"awaiting_ci"))
+        self.publisher.observe_ci.return_value=("passed","synthetic")
+        self.assertEqual(advance_queue(self.ledger,self.publisher,[3,1],None,CORE_BASE,"image",
+            self.provider,self.validate),(FIRST.id,"passed"))
+        second=[json.dumps(SECOND.decision),json.dumps(SECOND.source_code),
+                json.dumps(list(SECOND.categories)),json.dumps("approve")]
+        self.provider.side_effect=second
+        self.assertEqual(advance_queue(self.ledger,self.publisher,[4,1],None,CORE_BASE,"image",
+            self.provider,self.validate),(SECOND.id,"awaiting_ci"))
+        self.assertEqual(self.provider.call_count,8)
+        self.assertEqual(self.validate.call_args.args[1],{SECOND.source:SECOND.source_code,SECOND.test:SECOND.trusted_test})
+        self.assertEqual(advance_queue(self.ledger,self.publisher,[5,1],None,CORE_BASE,"image",
+            self.provider,self.validate),(SECOND.id,"passed"))
+        self.assertEqual(advance_queue(self.ledger,self.publisher,[6,1],None,CORE_BASE,"image",
+            self.provider,self.validate),("four-role-product-queue","passed"))
+        self.assertEqual(self.provider.call_count,8)
+
+    def test_failed_predecessor_blocks_second_and_no_new_charge(self):
+        from four_role_product import FIRST,SECOND,advance_queue
+        self.ledger.records[FIRST.id]={"state":"quarantined"}
+        self.assertEqual(advance_queue(self.ledger,self.publisher,[1,1],None,CORE_BASE,"image",
+            self.provider,self.validate),(FIRST.id,"quarantined"))
+        self.assertNotIn(SECOND.id,self.ledger.records)
+        self.provider.assert_not_called()
