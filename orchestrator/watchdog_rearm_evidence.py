@@ -34,6 +34,11 @@ def review(state, reservation, failure, failure_jobs, recovery, recovery_jobs,
                 or state["repo"] != "baios-ai-team"
                 or reservation["status"] != "dispatch_accepted"
                 or reservation["repo"] != state["repo"]
+                or reservation.get("workflow") != "autonomous-engine.yml"
+                or reservation.get("event_type") != "recovery_request"
+                or reservation.get("http") != 204
+                or type(reservation.get("created_at")) is not int
+                or not state["last_dispatch_at"] <= reservation["created_at"] <= state["last_dispatch_at"] + 300
                 or reservation["dispatch_at"] != state["last_dispatch_at"]
                 or approval["repo"] != state["repo"]
                 or approval["dispatch_at"] != state["last_dispatch_at"]
