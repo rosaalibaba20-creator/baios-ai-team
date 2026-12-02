@@ -50,6 +50,41 @@ jobs:
               assert validate_isolated(core, {path: code}, {path}, os.environ["IMAGE"])[0]
           PY
 
+      - name: Checkout public Core baseline for offline consent acceptance
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: rosaalibaba20-creator/baios-core
+          ref: 82e17e0881ef7a1d8114281f4f8babe7a77a6574
+          path: consent-core
+          persist-credentials: false
+      - name: Real isolated consent boundary acceptance
+        run: |
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          export IMAGE
+          PYTHONPATH=orchestrator python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from offline_consent_rehearsal import rehearse_consent
+          from isolated_validation import validate_isolated
+          core = Path("consent-core").resolve()
+          image = os.environ["IMAGE"]
+          calls = []
+          def tracked_validation(*args):
+              calls.append(1)
+              return validate_isolated(*args)
+          waiting, status = rehearse_consent(core, image, {}, tracked_validation)
+          assert waiting == {} and status == "waiting_for_predecessor" and not calls
+          original = {"club-report-summary": {"state": "passed"}}
+          updated, status = rehearse_consent(core, image, original, tracked_validation)
+          assert status == "offline_passed"
+          assert updated["club-consent"] == {"state": "offline_passed", "mode": "synthetic_rehearsal"}
+          assert "club-consent" not in original
+          repeated, status = rehearse_consent(core, image, updated, tracked_validation)
+          assert repeated == updated and status == "already_recorded" and len(calls) == 1
+          print("BAIOS_CONSENT_OFFLINE_ACCEPTANCE_PASSED")
+          print("BAIOS_OFFLINE_SEQUENCE_NO_REPLAY_PASSED")
+          PY
+
   cycle:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: verify

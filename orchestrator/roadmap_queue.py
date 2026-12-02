@@ -2,9 +2,10 @@
 import json
 from pathlib import Path
 from recovery_authorization import recovery_requested
+from mission_contracts import CONTRACTS
 
 GATES = {"engineering", "staging", "owner", "post_mvp"}
-SUPPORTED_ENGINEERING = frozenset({"club-report-summary"})
+SUPPORTED_ENGINEERING = frozenset(CONTRACTS)
 RESUMABLE = frozenset({"generated", "generating", "awaiting_ci", "ci_failed", "validation_failed"})
 
 def select_roadmap(backlog, records, enabled_handlers):

@@ -3,6 +3,7 @@ from unittest.mock import Mock
 from recovery_authorization import AUTHORIZATION, CORE_BASE, EXPECTED
 from roadmap_queue import select_roadmap
 from engineering_cycle import advance_engineering
+from publication_review import SOURCE, TEST, TRUSTED_TEST
 
 class Ledger:
     def __init__(self):
@@ -13,7 +14,7 @@ class Ledger:
 class AuthorizedRecoveryTests(unittest.TestCase):
     def task(self):
         return {"id": "club-report-summary", "gate": "engineering", "status": "planned",
-                "execution": "enabled", "spec": "Synthetic", "allowed_paths": ["x.py"],
+                "execution": "enabled", "spec": "Synthetic", "allowed_paths": [SOURCE, TEST],
                 "recovery_authorization": AUTHORIZATION}
 
     def test_disabled_without_opt_in(self):

@@ -1,16 +1,15 @@
 """Bounded engineering cycle; publication follows durable validation checkpoint."""
 import subprocess
 from recovery_authorization import approved_recovery, AUTHORIZATION
-from publication_review import reviewed_manifest
+from mission_contracts import resolve_contract
 from engineering_generator import generate_patch
 from isolated_validation import validate_isolated
 
 def advance_engineering(task, ledger, publisher, owner, core, base, image,
                         generate=generate_patch, validate=validate_isolated):
-    mission = task["id"]
-    if task.get("gate") != "engineering" or task.get("execution") != "enabled":
-        raise ValueError("Engineering mission not enabled")
-    paths = set(task["allowed_paths"])
+    contract = resolve_contract(task)
+    mission = contract.mission_id
+    paths = set(contract.allowed_paths)
     record = ledger.records.get(mission, {})
     state = record.get("state")
     if state in {"awaiting_ci", "ci_failed"}:
@@ -23,7 +22,7 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
             return "interrupted"
         return "busy"
     if state == "generated":
-        if reviewed_manifest(record["changes"]) != record["changes"]:
+        if contract.review(record["changes"]) != record["changes"]:
             return "awaiting_security_review"
         if base != record["base"]:
             return "head_changed"
@@ -56,7 +55,7 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
     for attempt in range(1, max_attempts + 1):
         try:
             changes = generate(task["spec"] + feedback, paths, f"{mission}-recovery-{recovery}-{attempt}" if recovery else f"{mission}-{attempt}")
-            changes = reviewed_manifest(changes)
+            changes = contract.review(changes)
             if changes is None:
                 ok, reason = False, "manifest_review"
             else:
