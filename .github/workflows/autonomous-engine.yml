@@ -105,6 +105,26 @@ jobs:
           print("BAIOS_SHARED_KERNEL_OFFLINE_ACCEPTANCE_PASSED")
           PY
 
+      - name: Real isolated acceptance for both four-role product contracts
+        run: |
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          export IMAGE
+          PYTHONPATH=orchestrator python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from four_role_product import QUEUE
+          from isolated_validation import validate_isolated
+          core = Path("consent-core").resolve()
+          for c in QUEUE:
+              changes = {c.source:c.source_code,c.test:c.trusted_test}
+              if any((core / path).exists() for path in changes):
+                  raise SystemExit("Unexpected existing source or test")
+              passed, reason = validate_isolated(core,changes,set(changes),os.environ["IMAGE"])
+              if not passed:
+                  raise SystemExit(reason)
+              print("BAIOS_FOUR_ROLE_CONTRACT_ACCEPTANCE_PASSED " + c.id)
+          PY
+
   migration-acceptance:
     name: Pinned Core PostgreSQL migration acceptance
     if: github.event_name == 'pull_request'
