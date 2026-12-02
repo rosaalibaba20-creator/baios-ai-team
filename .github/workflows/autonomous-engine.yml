@@ -225,6 +225,30 @@ jobs:
           print("BAIOS_APPROVAL_AUDIT_ACCEPTANCE_PASSED cases=" + str(len(root.findall(".//testcase"))))
           PY
 
+      - name: Execute event envelope and durable delivery acceptance
+        env:
+          BAIOS_TEST_POSTGRES_URL: postgresql://baios_test:baios_test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/baios_test
+          BAIOS_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          PYTHONPATH=orchestrator python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from event_envelope_contract import acceptance_args, verify_report
+          core = Path("migration-core").resolve()
+          base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
+          assert os.environ.get("BAIOS_TEST_POSTGRES_URL")
+          assert os.environ.get("BAIOS_TEST_POSTGRES_CONTAINER")
+          env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+          report = core / "event-envelope-acceptance.xml"
+          report.unlink(missing_ok=True)
+          subprocess.run([sys.executable, *acceptance_args(base)], cwd=core, env=env, check=True, timeout=180)
+          root = ElementTree.parse(report)
+          if not verify_report(root):
+              raise SystemExit("Incomplete or failed event envelope acceptance")
+          print("BAIOS_EVENT_ENVELOPE_ACCEPTANCE_PASSED cases=" + str(len(root.findall(".//testcase"))))
+          PY
+
   cycle:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: verify
