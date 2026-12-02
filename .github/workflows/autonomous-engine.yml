@@ -102,6 +102,21 @@ jobs:
           print("BAIOS_SHARED_KERNEL_OFFLINE_ACCEPTANCE_PASSED")
           PY
 
+      - name: Real isolated returning delta acceptance
+        run: |
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          export IMAGE
+          PYTHONPATH=orchestrator python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from four_role_delta_contract import manifest, PATHS
+          from isolated_validation import validate_isolated
+          ok, reason = validate_isolated(Path("consent-core").resolve(), manifest(), set(PATHS), os.environ["IMAGE"])
+          if not ok:
+              raise SystemExit(reason)
+          print("BAIOS_DELTA_ISOLATED_ACCEPTANCE_PASSED")
+          PY
+
   migration-acceptance:
     name: Pinned Core PostgreSQL migration acceptance
     if: github.event_name == 'pull_request'
