@@ -1,5 +1,6 @@
 """Bounded engineering cycle; publication follows durable validation checkpoint."""
 import subprocess
+from recovery_authorization import approved_recovery, AUTHORIZATION
 from publication_review import reviewed_manifest
 from engineering_generator import generate_patch
 from isolated_validation import validate_isolated
@@ -32,7 +33,10 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
     # Permit one bounded recovery batch after a known validation failure.
     # Never replay an interrupted or ambiguous provider request.
     recovery = record.get("recovery_batches", 0)
-    if state == "validation_failed":
+    authorized = approved_recovery(task, record, base)
+    if authorized:
+        recovery += 1
+    elif state == "validation_failed":
         if recovery >= 1:
             ledger.save(mission, {**record, "state": "quarantined"})
             return "quarantined"
@@ -41,9 +45,12 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
         return state
     started = {"state": "generating", "owner": owner, "base": base,
                "recovery_batches": recovery}
+    if authorized:
+        started.update({"prior_quarantine": record.copy(), "consumed_authorization": AUTHORIZATION})
     ledger.save(mission, started)
     feedback = "\nPrevious batch failed validation; correct the proposal." if recovery else ""
-    for attempt in range(1, 3):
+    max_attempts = 1 if authorized else 2
+    for attempt in range(1, max_attempts + 1):
         try:
             changes = generate(task["spec"] + feedback, paths, f"{mission}-recovery-{recovery}-{attempt}" if recovery else f"{mission}-{attempt}")
             changes = reviewed_manifest(changes)
@@ -68,5 +75,5 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
         ledger.save(mission, {**started, "last_failure": reason, "attempt": attempt})
         feedback = "\nPrevious proposal failed validation: " + reason + ". Correct the proposal."
     terminal = "quarantined" if recovery else "validation_failed"
-    ledger.save(mission, {**started, "state": terminal, "last_failure": reason, "attempt": 2})
+    ledger.save(mission, {**started, "state": terminal, "last_failure": reason, "attempt": max_attempts})
     return terminal

@@ -124,7 +124,8 @@
         "src/domains/customer_club/report_summary.py",
         "tests/tests/test_baios_engineering_report_summary.py"
       ],
-      "spec": "Create a new standalone standard-library Python module domains.customer_club.report_summary with function summarize_counts(new_members, returning_members). Accept only nonnegative integers excluding bool; raise ValueError otherwise. Return a dict with new_members and returning_members keys unchanged. Include unittest coverage of zero, positive, negative, bool and noninteger inputs in the approved test file. Return both complete new files. No external dependencies, I/O, or existing source changes."
+      "spec": "Create a new standalone standard-library Python module domains.customer_club.report_summary with function summarize_counts(new_members, returning_members). Accept only nonnegative integers excluding bool; raise ValueError otherwise. Return a dict with new_members and returning_members keys unchanged. Include unittest coverage of zero, positive, negative, bool and noninteger inputs in the approved test file. Return both complete new files. No external dependencies, I/O, or existing source changes.",
+      "recovery_authorization": "club-report-summary-pr16-probe-46882605283"
     },
     {
       "id": "event-envelope-compatibility",
