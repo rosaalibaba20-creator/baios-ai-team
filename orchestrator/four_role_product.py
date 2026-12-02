@@ -229,6 +229,9 @@ def advance_product(ledger, publisher, owner, core, base, image,
 def advance_queue(ledger,publisher,owner,core,base,image,provider=execute_synthetic,validate=validate_isolated):
     """Advance only one scoped mission per cycle, never skip a blocked predecessor."""
     for contract in QUEUE:
-        if ledger.records.get(contract.id,{}).get("state")!="passed":
+        receipt=ledger.records.get(contract.id,{})
+        if receipt and (receipt.get("base")!=base or receipt.get("authorization")!=AUTHORIZATION):
+            return contract.id,"head_changed"
+        if receipt.get("state")!="passed":
             return contract.id,advance_product(ledger,publisher,owner,core,base,image,provider,validate,contract)
     return "four-role-product-queue","passed"
