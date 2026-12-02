@@ -34,7 +34,7 @@ function loadRC3() {
 }
 const oldSHA='a'.repeat(40), newSHA='b'.repeat(40);
 function fixture(){
- return [{status:'dispatch_accepted',last_dispatch_at:42},{repo:'baios-ai-team',dispatch_at:42,failed_run_id:'123',old_sha:oldSHA,new_sha:newSHA},{id:123,event:'workflow_dispatch',status:'completed',conclusion:'failure',run_attempt:1,head_sha:oldSHA,head_branch:'main'},{state:'validation_failed',owner:[123,1],recovery_batches:0},{repo:'baios-ai-team',sha:newSHA},newSHA];
+ return [{status:'dispatch_accepted',last_dispatch_at:42},{repo:'baios-ai-team',dispatch_at:42,failed_run_id:'123',old_sha:oldSHA,new_sha:newSHA},{id:123,event:'workflow_dispatch',status:'completed',conclusion:'failure',run_attempt:1,head_sha:oldSHA,head_branch:'main',path:'.github/workflows/autonomous-engine.yml',created_at:new Date(42000).toISOString()},{state:'validation_failed',owner:[123,1],recovery_batches:0},{repo:'baios-ai-team',sha:newSHA,workflow:'autonomous-engine.yml'},newSHA];
 }
 test('RC3 exact approved failure is eligible for review only',()=>{
  assert.equal(loadRC3().recoveryReview(...fixture()),'ELIGIBLE_FOR_OPERATOR_REARM');
@@ -64,3 +64,15 @@ test('RC3 blocks missing approval and changed main',()=>{
  const other=fixture();other[5]=oldSHA;
  assert.equal(loadRC3().recoveryReview(...other),'BLOCKED');
 });
+
+for(const [name,patch] of [
+ ['wrong workflow',{path:'.github/workflows/other.yml'}],
+ ['missing time',{created_at:null}],
+ ['unrelated earlier run',{created_at:new Date(1000).toISOString()}],
+ ['unrelated later run',{created_at:new Date(400000).toISOString()}]
+]){
+ test('RC3 blocks '+name,()=>{
+  const args=fixture();Object.assign(args[2],patch);
+  assert.equal(loadRC3().recoveryReview(...args),'BLOCKED');
+ });
+}
