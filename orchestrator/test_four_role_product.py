@@ -135,3 +135,11 @@ class FourRoleProductTests(unittest.TestCase):
                 self.assertEqual(self.advance(),"head_changed")
         self.publisher.observe_ci.assert_not_called()
         self.provider.assert_not_called()
+
+    def test_stale_passed_predecessor_never_unlocks_second_mission(self):
+        from four_role_product import FIRST,SECOND,advance_queue
+        self.ledger.records[FIRST.id]={"state":"passed","base":"stale","authorization":AUTHORIZATION}
+        self.assertEqual(advance_queue(self.ledger,self.publisher,[1,1],None,CORE_BASE,"image",
+            self.provider,self.validate),(FIRST.id,"head_changed"))
+        self.assertNotIn(SECOND.id,self.ledger.records)
+        self.provider.assert_not_called()
