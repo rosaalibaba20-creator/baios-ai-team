@@ -1,6 +1,7 @@
 """Select roadmap work without treating planned work as executable."""
 import json
 from pathlib import Path
+from recovery_authorization import recovery_requested
 
 GATES = {"engineering", "staging", "owner", "post_mvp"}
 SUPPORTED_ENGINEERING = frozenset({"club-report-summary"})
@@ -18,7 +19,7 @@ def select_roadmap(backlog, records, enabled_handlers):
                 and m["status"] == "planned" and m["execution"] == "enabled"
                 and m["id"] in enabled_handlers]
     # Resume durable work before paying for new work; terminal records are not replayed.
-    return next((m for m in eligible if records.get(m["id"], {}).get("state") in RESUMABLE),
+    return next((m for m in eligible if (records.get(m["id"], {}).get("state") in RESUMABLE or recovery_requested(m, records.get(m["id"], {})))),
                 next((m for m in eligible if m["id"] not in records), None))
 
 def load_backlog():
