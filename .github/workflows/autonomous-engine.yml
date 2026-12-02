@@ -159,6 +159,48 @@ jobs:
           print("BAIOS_MIGRATION_ACCEPTANCE_PASSED cases=" + str(len(root.findall(".//testcase"))))
           PY
 
+      - name: Execute reviewed Role Matrix against in-memory Core API
+        run: |
+          PYTHONPATH=orchestrator python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from migration_acceptance_contract import CORE_BASE
+          from role_matrix_contract import TEST_PATH, TRUSTED_TEST, reviewed_role_manifest
+          core = Path("migration-core").resolve()
+          base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=core, text=True).strip()
+          if base != CORE_BASE:
+              raise SystemExit("Role Matrix baseline mismatch")
+          manifest = reviewed_role_manifest({TEST_PATH: TRUSTED_TEST})
+          if manifest is None:
+              raise SystemExit("Unreviewed role manifest")
+          target = core / TEST_PATH
+          if target.exists() or target.is_symlink():
+              raise SystemExit("Role Matrix test path already exists")
+          target.write_text(manifest[TEST_PATH], encoding="utf-8")
+          env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH" and not k.startswith("BAIOS_")}
+          subprocess.run([sys.executable, "-m", "pytest", "-q", TEST_PATH,
+                          "--junitxml=role-matrix-acceptance.xml"],
+                         cwd=core, env=env, check=True, timeout=120)
+          root = ElementTree.parse(core / "role-matrix-acceptance.xml")
+          cases = root.findall(".//testcase")
+          expected = {
+              "test_unauthenticated_denied",
+              "test_reader_cannot_enroll_or_record",
+              "test_writer_cannot_read_owner_reports",
+              "test_owner_cannot_read_individual_members",
+              "test_service_cannot_confirm_human_action_or_be_owner",
+              "test_audit_records_access_decisions",
+              "test_audit_failure_blocks_allowed_write",
+              "test_no_credentials_in_error_or_logs",
+          }
+          if len(cases) != len(expected) or {c.get("name") for c in cases} != expected or any(
+              c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped")
+          ):
+              raise SystemExit("Incomplete or failed Role Matrix acceptance")
+          print("BAIOS_ROLE_MATRIX_ACCEPTANCE_PASSED cases=" + str(len(cases)))
+          PY
+
   cycle:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: verify
