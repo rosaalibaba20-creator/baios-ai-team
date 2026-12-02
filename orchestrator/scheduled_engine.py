@@ -360,6 +360,8 @@ def main():
             summary += f" · {next_task['id']}: {state}"
         planned = sum(m["status"] == "planned" for m in backlog["missions"])
         summary += f" · roadmap planned={planned}; executable={bool(next_task and image)}; unsupported_enabled={unsupported}"
+        from roadmap_readiness import readiness_counts
+        summary += " · readiness=" + json.dumps(readiness_counts(backlog, ledger.records, SUPPORTED_ENGINEERING), sort_keys=True)
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")
