@@ -136,6 +136,8 @@ def advance_product(ledger, publisher, owner, core, base, image,
         return "waiting_for_predecessor"
     previous=ledger.records.get(mission,{})
     state=previous.get("state")
+    if previous and (previous.get("base")!=base or previous.get("authorization")!=AUTHORIZATION):
+        return "head_changed"
     if state in ("awaiting_ci","ci_failed"):
         status,url=publisher.observe_ci(previous)
         ledger.save(mission,{**previous,"state":status,"ci":url})
@@ -144,8 +146,6 @@ def advance_product(ledger, publisher, owner, core, base, image,
         return state
     if state not in (None,"generating","generated"):
         return "quarantined"
-    if previous and (previous.get("base")!=base or previous.get("authorization")!=AUTHORIZATION):
-        return "head_changed"
     saved={k:dict(v) for k,v in previous.get("roles",{}).items()}
     if set(saved)-set(ROLES) or any(type(v.get("attempts")) is not int or not 1<=v["attempts"]<=2 for v in saved.values()):
         return "quarantined"
