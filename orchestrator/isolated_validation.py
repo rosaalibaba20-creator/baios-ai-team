@@ -34,7 +34,23 @@ def validate_isolated(core, changes, allowed_paths, image, runner=subprocess.run
                         capture_output=True, timeout=120)
         if result.returncode != 0 or b"Ran 0 tests" in result.stderr:
             return False, "Isolated validation failed"
-        if "src/domains/customer_club/report_summary.py" in changes:
+        if any(path in changes for path in ("src/domains/customer_club/returning_delta.py", "src/domains/customer_club/returning_rate.py")):
+            from four_role_product import QUEUE
+            matched = [c for c in QUEUE if changes == {c.source: c.source_code, c.test: c.trusted_test}]
+            if len(matched) != 1:
+                return False, "Unreviewed four-role manifest"
+            HARNESS = matched[0].harness
+            command = ["docker", "run", "--rm", "--pull=never", "--network=none",
+                       "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                       "--user=65534:65534", "--pids-limit=64", "--memory=512m", "--cpus=1",
+                       "--tmpfs=/tmp:rw,noexec,nosuid,size=64m",
+                       "-v", f"{workspace}:/work:ro", "-w", "/work",
+                       "-e", "PYTHONPATH=/work/src", "-e", "PYTHONDONTWRITEBYTECODE=1",
+                       image, "python", "-c", HARNESS]
+            checked = runner(command, capture_output=True, timeout=120)
+            if checked.returncode != 0 or b"BAIOS_ACCEPTANCE_COMPLETED" not in checked.stdout:
+                return False, "Independent acceptance failed"
+        elif "src/domains/customer_club/report_summary.py" in changes:
             # Fixed acceptance cases maintained outside the generated manifest.
             harness = """from domains.customer_club.report_summary import summarize_counts
 assert summarize_counts(0, 0) == {"new_members": 0, "returning_members": 0}
