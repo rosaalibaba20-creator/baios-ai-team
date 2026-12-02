@@ -19,7 +19,8 @@ on:
       - 'state/scheduled-missions.json'
       - 'state/product-roadmap-backlog.json'
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    # Re-register the native schedule away from the top of the hour; keep 15-minute cadence.
+    - cron: '11,26,41,56 * * * *'
   workflow_dispatch:
 
 permissions:
