@@ -76,3 +76,34 @@ for(const [name,patch] of [
   assert.equal(loadRC3().recoveryReview(...args),'BLOCKED');
  });
 }
+
+function loadInspect(fetch) {
+ const context=vm.createContext({Date,JSON,Error,fetch,TextDecoder,Uint8Array,atob});
+ vm.runInContext(rc3.replace('export default {','globalThis.worker = {')+'\nglobalThis.api={inspect};',context);
+ return context.api.inspect;
+}
+for(const scenario of ['valid','wrong-job','missing-approval','changed-main']){
+ test('RC3 integrated read-only inspection: '+scenario,async()=>{
+  const [state,approval,failed,record,target]=fixture();
+  const calls=[];
+  const reply=data=>({ok:true,json:async()=>data});
+  const fetch=async(url,options)=>{
+   assert.equal(options.method,'GET');
+   calls.push(url);
+   if(url.endsWith('/branches/main'))return reply({commit:{sha:scenario==='changed-main'?oldSHA:newSHA}});
+   if(url.includes('/runs?event='))return reply({workflow_runs:[]});
+   if(url.endsWith('/attempts/1'))return reply(failed);
+   if(url.includes('/attempts/1/jobs?'))return reply({jobs:[{name:scenario==='wrong-job'?'verify':'cycle',status:'completed',conclusion:'failure',run_id:123,run_attempt:1}]});
+   if(url.includes('/contents/state/runtime-missions.json'))return reply({encoding:'base64',content:Buffer.from(JSON.stringify({'club-report-summary':record})).toString('base64')});
+   throw new Error('Unexpected URL: '+url);
+  };
+  const env={GITHUB_TOKEN:'synthetic',DB:{prepare:sql=>{
+    assert.match(sql,/^SELECT \* FROM watchdog_state/);
+    return {bind:()=>({first:async()=>state})};
+  }}};
+  const result=await loadInspect(fetch)(env,{...target,job:'cycle'},{enabled:false,stale:2700,approval:scenario==='missing-approval'?null:approval});
+  assert.equal(result.recovery,'READ_ONLY');
+  assert.equal(result.rearm_review,scenario==='valid'?'ELIGIBLE_FOR_OPERATOR_REARM':scenario==='missing-approval'?'NO_APPROVAL':'BLOCKED');
+  if(scenario==='missing-approval')assert.equal(calls.length,3);
+ });
+}
