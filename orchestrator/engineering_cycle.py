@@ -25,6 +25,9 @@ def advance_engineering(task, ledger, publisher, owner, core, base, image,
     if state == "generated":
         if reviewed_manifest(record["changes"]) != record["changes"]:
             return "awaiting_security_review"
+        if base != record["base"]:
+            return "head_changed"
+        publisher.prepare_manifest(mission, record["base"], record["changes"], paths)
         proposal = publisher.publish_manifest(mission, record["base"], record["changes"], paths)
         if proposal is None:
             return "awaiting_core_branch"
