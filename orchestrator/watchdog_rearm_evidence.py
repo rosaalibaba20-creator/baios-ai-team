@@ -4,6 +4,7 @@ A positive result is evidence for operator review, NOT a state transition,
 dispatch authorization, or proof of native scheduling. No network or writes.
 """
 from datetime import datetime
+import re
 
 TEAM_WORKFLOW = ".github/workflows/autonomous-engine.yml"
 
@@ -24,6 +25,11 @@ def review(state, reservation, failure, failure_jobs, recovery, recovery_jobs,
     try:
         if not isinstance(approval, dict):
             return "approval_required"
+        if (not all(isinstance(approval.get(key), str) and re.fullmatch(r"[0-9a-f]{40}", approval[key])
+                    for key in ("old_sha", "new_sha", "recovery_sha", "core_head"))
+                or type(state.get("last_dispatch_at")) is not int
+                or state["last_dispatch_at"] <= 0):
+            return "blocked"
         if (state["status"] != "dispatch_accepted" or state.get("last_run_id") is not None
                 or state["repo"] != "baios-ai-team"
                 or reservation["status"] != "dispatch_accepted"
@@ -52,12 +58,15 @@ def review(state, reservation, failure, failure_jobs, recovery, recovery_jobs,
                 or core_ci["id"] != approval["core_ci_run_id"]
                 or core_ci["status"] != "completed" or core_ci["conclusion"] != "success"
                 or core_ci["event"] != "pull_request"
+                or core_ci.get("path") != ".github/workflows/tests.yml"
+                or core_ci.get("run_attempt") != 1
+                or stamp(core_ci["created_at"]) < stamp(recovery["created_at"])
                 or not {"Memory tests", "PostgreSQL integration tests"}.issubset(core_ci["successful_jobs"])):
             return "blocked"
         if not run_matches(current_run, approval["current_run_id"], current_main,
                            "push", "success", current_jobs):
             return "blocked"
-        if stamp(current_run["created_at"]) < stamp(recovery["created_at"]):
+        if stamp(current_run["created_at"]) < stamp(core_ci["created_at"]):
             return "blocked"
         return "eligible_for_operator_review"
     except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
