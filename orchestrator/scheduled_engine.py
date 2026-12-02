@@ -359,7 +359,7 @@ def main():
     print(summary)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
         stream.write(summary + "\n")
-    return int(state in {"interrupted", "validation_failed", "ci_failed", "head_changed", "retry_roles", "role_failed"})
+    return int(state in {"interrupted", "validation_failed", "quarantined", "ci_failed", "head_changed", "retry_roles", "role_failed"})
 
 
 if __name__ == "__main__":
