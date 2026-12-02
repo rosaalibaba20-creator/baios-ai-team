@@ -363,6 +363,13 @@ def main():
             if SHARED_ACCEPTANCE not in ledger.records:
                 state = advance_shared_kernel(ledger, owner, core, base, image)
                 summary += f" · {SHARED_ACCEPTANCE}: {state}"
+        elif image and ledger.records.get(CONSENT_PROBE, {}).get("state") == "passed":
+            from durable_shared_validation import MISSION as SHARED_VALIDATION, advance_shared_validation
+            if SHARED_VALIDATION not in ledger.records:
+                state = advance_shared_validation(ledger, owner, core, base, image)
+                summary += f" · {SHARED_VALIDATION}: {state}"
+            else:
+                summary += f" · {SHARED_VALIDATION}: {ledger.records[SHARED_VALIDATION].get('state')}"
         planned = sum(m["status"] == "planned" for m in backlog["missions"])
         summary += f" · roadmap planned={planned}; executable={bool(next_task and image)}; unsupported_enabled={unsupported}"
         from roadmap_readiness import readiness_counts
