@@ -1,0 +1,57 @@
+name: SOL contract one-shot validation
+on:
+  push:
+    branches: ['test/sol-contract-once']
+    paths: ['.github/workflows/sol-contract-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: sol-contract-once-pr16
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.event_name == 'push' && github.run_attempt == 1 && github.repository == 'rosaalibaba20-creator/baios-ai-team'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    environment: baios-core-pr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: npm install --global @openai/codex
+      - name: Prepare isolated validation image
+        run: |
+          docker pull python:3.12-slim
+          IMAGE=$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')
+          [[ "$IMAGE" =~ ^python@sha256:[0-9a-f]{64}$ ]] || exit 1
+          echo "BAIOS_ENGINEERING_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Single synthetic SOL proposal and acceptance
+        env:
+          ASTRA_API_KEY: ${{ secrets.ASTRA_API_KEY }}
+          PYTHONPATH: orchestrator
+        run: |
+          python3 - <<'PY'
+          import os, tempfile
+          from pathlib import Path
+          from engineering_generator import generate_patch
+          from publication_review import SOURCE, TEST, reviewed_manifest
+          from isolated_validation import validate_isolated
+          from roadmap_queue import load_backlog
+          task = next(t for t in load_backlog()["missions"] if t["id"] == "club-report-summary")
+          paths = {SOURCE, TEST}
+          try:
+              changes = generate_patch(task["spec"], paths, "club-report-summary-1")
+              reviewed = reviewed_manifest(changes)
+              if reviewed is None:
+                  raise SystemExit("PROBE_REJECTED: manifest_review")
+              with tempfile.TemporaryDirectory() as tmp:
+                  core = Path(tmp)
+                  (core / "src").mkdir()
+                  (core / "tests").mkdir()
+                  ok, _ = validate_isolated(core, reviewed, paths, os.environ["BAIOS_ENGINEERING_IMAGE"])
+              if not ok:
+                  raise SystemExit("PROBE_REJECTED: isolated_acceptance")
+              print("SOL_CONTRACT_PROBE_PASSED")
+          except Exception:
+              raise SystemExit("PROBE_REJECTED: generation_or_environment")
+          PY
