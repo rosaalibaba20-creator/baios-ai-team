@@ -153,6 +153,100 @@
       "status": "planned",
       "execution": "not_enabled",
       "acceptance": "Use isolated ledger and prove no duplicate provider charge or PR on resume; do not modify production history."
+    },
+    {
+      "id": "IN33-01",
+      "stage": 1,
+      "goal": "Architecture, consent, identity and outbox audit; threat model; calendar and access policy",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "Review latest Core, reconcile catalog ID, approve ADR and threat model using synthetic data; no real contacts or provider invocation.",
+      "capability": "IN-33",
+      "depends_on": [],
+      "source": "https://github.com/rosaalibaba20-creator/baios-core/blob/10c3fd4cd48d58db9e4912be95ba988df88d36af/docs/ARCHITECTURE.md#in-33--birthday-economy-engine-v10",
+      "tracking_issue": "https://github.com/rosaalibaba20-creator/baios-ai-team/issues/29",
+      "activation_condition": "Reviewed executable contract, publication and ledger policy, dependency enforcement, exact-head CI and existing priority gates; depends_on is planning metadata until enforced."
+    },
+    {
+      "id": "IN33-02",
+      "stage": 2,
+      "goal": "Birthday preferences, consent and daily birthday detection",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "PostgreSQL migration, Tehran date handling, Persian/Gregorian leap cases, annual deduplication, atomic Outbox and rollback tests.",
+      "capability": "IN-33",
+      "depends_on": [
+        "IN33-01"
+      ],
+      "source": "https://github.com/rosaalibaba20-creator/baios-core/blob/10c3fd4cd48d58db9e4912be95ba988df88d36af/docs/ARCHITECTURE.md#in-33--birthday-economy-engine-v10",
+      "tracking_issue": "https://github.com/rosaalibaba20-creator/baios-ai-team/issues/29",
+      "activation_condition": "Reviewed executable contract, publication and ledger policy, dependency enforcement, exact-head CI and existing priority gates; depends_on is planning metadata until enforced."
+    },
+    {
+      "id": "IN33-03",
+      "stage": 3,
+      "goal": "Merchant offers, eligibility and privacy-preserving delivery",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "Scoped audiences, capacity, validity, approval, revocation, tenant isolation, quotas, no identity or phone exposure.",
+      "capability": "IN-33",
+      "depends_on": [
+        "IN33-02"
+      ],
+      "source": "https://github.com/rosaalibaba20-creator/baios-core/blob/10c3fd4cd48d58db9e4912be95ba988df88d36af/docs/ARCHITECTURE.md#in-33--birthday-economy-engine-v10",
+      "tracking_issue": "https://github.com/rosaalibaba20-creator/baios-ai-team/issues/29",
+      "activation_condition": "Reviewed executable contract, publication and ledger policy, dependency enforcement, exact-head CI and existing priority gates; depends_on is planning metadata until enforced."
+    },
+    {
+      "id": "IN33-04",
+      "stage": 4,
+      "goal": "Citizen wallet, claim and atomic one-use redemption",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "Opaque merchant-bound tokens, concurrency, expiry, cancellation and audit tests.",
+      "capability": "IN-33",
+      "depends_on": [
+        "IN33-03"
+      ],
+      "source": "https://github.com/rosaalibaba20-creator/baios-core/blob/10c3fd4cd48d58db9e4912be95ba988df88d36af/docs/ARCHITECTURE.md#in-33--birthday-economy-engine-v10",
+      "tracking_issue": "https://github.com/rosaalibaba20-creator/baios-ai-team/issues/29",
+      "activation_condition": "Reviewed executable contract, publication and ledger policy, dependency enforcement, exact-head CI and existing priority gates; depends_on is planning metadata until enforced."
+    },
+    {
+      "id": "IN33-05",
+      "stage": 5,
+      "goal": "Outcome reporting and versioned IN-05 integration",
+      "gate": "engineering",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "Measure incremental margin, reconcile evidence, monitor operations; no billing until independent acceptance.",
+      "capability": "IN-33",
+      "depends_on": [
+        "IN33-04"
+      ],
+      "source": "https://github.com/rosaalibaba20-creator/baios-core/blob/10c3fd4cd48d58db9e4912be95ba988df88d36af/docs/ARCHITECTURE.md#in-33--birthday-economy-engine-v10",
+      "tracking_issue": "https://github.com/rosaalibaba20-creator/baios-ai-team/issues/29",
+      "activation_condition": "Reviewed executable contract, publication and ledger policy, dependency enforcement, exact-head CI and existing priority gates; depends_on is planning metadata until enforced."
+    },
+    {
+      "id": "IN33-06",
+      "stage": 6,
+      "goal": "Synthetic end-to-end acceptance and pilot release decision",
+      "gate": "owner",
+      "status": "planned",
+      "execution": "not_enabled",
+      "acceptance": "Independent security review, verified memory and PostgreSQL CI, explicit privacy and pilot approval before onboarding real citizens.",
+      "capability": "IN-33",
+      "depends_on": [
+        "IN33-05"
+      ],
+      "source": "https://github.com/rosaalibaba20-creator/baios-core/blob/10c3fd4cd48d58db9e4912be95ba988df88d36af/docs/ARCHITECTURE.md#in-33--birthday-economy-engine-v10",
+      "tracking_issue": "https://github.com/rosaalibaba20-creator/baios-ai-team/issues/29",
+      "activation_condition": "Reviewed executable contract, publication and ledger policy, dependency enforcement, exact-head CI and existing priority gates; depends_on is planning metadata until enforced."
     }
   ]
 }
