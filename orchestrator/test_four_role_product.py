@@ -143,3 +143,31 @@ class FourRoleProductTests(unittest.TestCase):
             self.provider,self.validate),(FIRST.id,"head_changed"))
         self.assertNotIn(SECOND.id,self.ledger.records)
         self.provider.assert_not_called()
+
+    def test_fully_completed_historical_queue_does_not_replay_after_core_moves(self):
+        from four_role_product import FIRST, SECOND, advance_queue
+        for task in (FIRST, SECOND):
+            self.ledger.records[task.id] = {
+                "state": "passed", "base": CORE_BASE, "authorization": AUTHORIZATION,
+            }
+        self.assertEqual(advance_queue(self.ledger, self.publisher, [1,1], None, "new-core", "image",
+            self.provider, self.validate), ("four-role-product-queue", "historical_passed"))
+        self.assertEqual(self.ledger.writes, [])
+        self.assertEqual(self.publisher.mock_calls, [])
+        self.provider.assert_not_called()
+        self.validate.assert_not_called()
+
+    def test_completed_historical_predecessor_does_not_unlock_unfinished_work_on_new_base(self):
+        from four_role_product import FIRST, SECOND, advance_queue
+        self.ledger.records[FIRST.id] = {
+            "state": "passed", "base": CORE_BASE, "authorization": AUTHORIZATION,
+        }
+        for receipt in ({}, {"state": "generating", "base": CORE_BASE, "authorization": AUTHORIZATION}):
+            with self.subTest(receipt=receipt):
+                if receipt:
+                    self.ledger.records[SECOND.id] = receipt
+                self.assertEqual(advance_queue(self.ledger, self.publisher, [1,1], None, "new-core", "image",
+                    self.provider, self.validate), (SECOND.id, "head_changed"))
+        self.assertEqual(self.ledger.writes, [])
+        self.assertEqual(self.publisher.mock_calls, [])
+        self.provider.assert_not_called()
