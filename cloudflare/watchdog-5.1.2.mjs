@@ -155,7 +155,25 @@ r.run_attempt===1 && epoch(r.created_at)>=state.last_dispatch_at-10 &&
 epoch(r.created_at)<=state.last_dispatch_at+300);
 }
 
-async function inspect(env, t, c) {
+// Report current cadence independently of history. When in doubt, do not re-arm.
+export function observeNative(runs, target, currentTime, staleSeconds) {
+const relevant = (runs ?? []).filter(r =>
+Number.isSafeInteger(r.id) && r.id > 0 &&
+r.event === "schedule" && r.head_branch === "main" &&
+r.path === ".github/workflows/" + target.workflow);
+const historical = relevant.find(r => r.head_sha !== target.sha) ?? null;
+const run = relevant.find(r => r.head_sha === target.sha) ?? null;
+if (!run) return {run, historical, age: null, status: historical ? "NO_CURRENT_SCHEDULE" : "NO_SCHEDULE"};
+if (run.run_attempt !== 1) return {run, historical, age: null, status: "NATIVE_AUDIT_REQUIRED"};
+const stamp = epoch(run.created_at);
+if (!Number.isFinite(stamp) || stamp > currentTime) {
+return {run, historical, age: null, status: "NATIVE_TIMESTAMP_INVALID"};
+}
+const age = currentTime - stamp;
+return {run, historical, age, status: age >= staleSeconds ? "STALE" : "RECENT"};
+}
+
+export async function inspect(env, t, c) {
 const base = `/repos/${OWNER}/${t.repo}`;
 const wf = `${base}/actions/workflows/${t.workflow}`;
 
@@ -171,18 +189,23 @@ env, `${wf}/runs?event=schedule&branch=main&per_page=5`
 const fallback = await github(
 env, `${wf}/runs?event=workflow_dispatch&branch=main&per_page=5`
 );
+const pinnedNative = /^[a-f0-9]{40}$/.test(t.sha) && branch.commit.sha === t.sha
+? await github(env, `${wf}/runs?event=schedule&branch=main&head_sha=${t.sha}&per_page=1`)
+: null;
 
-const nr = native.workflow_runs?.[0];
+const nativeRuns = [
+...(pinnedNative?.workflow_runs || []), ...(native.workflow_runs || [])
+];
+const {run: nr, historical, age, status: nativeStatus} = observeNative(nativeRuns, t, now(), c.stale);
 const fr = fallback.workflow_runs?.[0];
 
-for (const r of [
-...(native.workflow_runs || []),
-...(fallback.workflow_runs || [])
-]) {
+const seen = new Set();
+for (const r of [...nativeRuns, ...(fallback.workflow_runs || [])]) {
+const key = `${r.id}:${r.run_attempt}`;
+if (seen.has(key)) continue;
+seen.add(key);
 await saveRun(env, t, r);
 }
-
-const age = nr ? now() - epoch(nr.created_at) : null;
 
 const report = {
 repo: t.repo,
@@ -192,8 +215,9 @@ native_attempt: nr?.run_attempt || null,
 native_result: nr?.conclusion || null,
 minutes_since_schedule:
 age === null ? null : Math.floor(age / 60),
-native_status: !nr ? "NO_SCHEDULE" :
-age >= c.stale ? "STALE" : "RECENT",
+native_status: nativeStatus,
+historical_native_run_id: historical?.id ?? null,
+historical_native_head: historical?.head_sha ?? null,
 fallback_run_id: fr?.id || null,
 fallback_result: fr?.conclusion || null,
 fallback_acceptance_eligible: false
@@ -251,6 +275,10 @@ recovery: "PREVIOUS_DISPATCH_REVIEW"
 await setState(
 env, t, "reconciled", String(fr.id), "dispatch_accepted", state.last_dispatch_at
 );
+}
+
+if (age === null) {
+return { ...report, recovery: "NATIVE_AUDIT_REQUIRED" };
 }
 
 if (age < c.stale) {
