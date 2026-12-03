@@ -1,6 +1,7 @@
 """Read-only readiness report; planning is not execution authorization."""
 from collections import Counter
 from roadmap_queue import dependencies_accepted, validate_dependencies
+from roadmap_acceptance import valid_acceptance_receipt
 
 def readiness(backlog, records, supported):
     missions = backlog["missions"]
@@ -9,7 +10,9 @@ def readiness(backlog, records, supported):
     for task in missions:
         mission = task["id"]
         state = records.get(mission, {}).get("state")
-        if state in {"passed", "accepted"}:
+        if state == "accepted":
+            reason = "completed" if valid_acceptance_receipt(mission, records.get(mission, {})) else "invalid_acceptance_receipt"
+        elif state == "passed":
             reason = "completed"
         elif task["gate"] != "engineering":
             reason = "external_gate"
