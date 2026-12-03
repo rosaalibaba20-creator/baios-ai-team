@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from recovery_authorization import recovery_requested
 from mission_contracts import CONTRACTS
+from roadmap_acceptance import valid_acceptance_receipt
 
 GATES = {"engineering", "staging", "owner", "post_mvp"}
 SUPPORTED_ENGINEERING = frozenset(CONTRACTS)
@@ -25,7 +26,7 @@ def validate_dependencies(missions):
 
 def dependencies_accepted(mission, records):
     """CI passed is not acceptance; a trusted acceptance writer is required."""
-    return all(records.get(dep, {}).get("state") == "accepted"
+    return all(valid_acceptance_receipt(dep, records.get(dep, {}))
                for dep in mission.get("depends_on", []))
 
 
