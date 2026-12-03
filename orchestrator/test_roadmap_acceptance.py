@@ -29,7 +29,7 @@ class Publisher:
                      "merged": True, "state": "closed", "merge_commit_sha": MERGE,
                      "user": {"id": 1}}
         self.reviews = [{"id": 10, "user": {"id": 2}, "state": "APPROVED", "commit_id": HEAD}]
-        self.ci = ("passed", "https://github.com/example/actions/runs/1")
+        self.ci = ("passed", "https://github.com/rosaalibaba20-creator/baios-core/actions/runs/1")
         self.compare = {"status": "ahead", "merge_base_commit": {"sha": MERGE}}
 
     def request(self, path):
@@ -109,3 +109,11 @@ class AcceptanceTests(unittest.TestCase):
     def test_no_passed_checkpoint(self):
         self.ledger.records[MISSION]["state"] = "awaiting_ci"
         self.reject("awaiting_ci")
+
+    def test_invalid_existing_accepted_state_is_not_idempotent_success(self):
+        self.ledger.records[MISSION]["state"] = "accepted"
+        self.reject("invalid_acceptance_receipt")
+
+    def test_noncanonical_ci_receipt_does_not_write(self):
+        self.publisher.ci = ("passed", "https://example.com/1")
+        self.reject("invalid_acceptance_receipt")
