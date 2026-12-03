@@ -1,15 +1,15 @@
 """Read-only readiness report; planning is not execution authorization."""
 from collections import Counter
+from roadmap_queue import dependencies_accepted, validate_dependencies
 
 def readiness(backlog, records, supported):
     missions = backlog["missions"]
+    validate_dependencies(missions)
     result = {}
     for task in missions:
         mission = task["id"]
-        if mission in result:
-            raise ValueError("Duplicate roadmap mission")
         state = records.get(mission, {}).get("state")
-        if state == "passed":
+        if state in {"passed", "accepted"}:
             reason = "completed"
         elif task["gate"] != "engineering":
             reason = "external_gate"
@@ -17,6 +17,8 @@ def readiness(backlog, records, supported):
             reason = "disabled"
         elif mission not in supported:
             reason = "missing_contract"
+        elif not dependencies_accepted(task, records):
+            reason = "waiting_for_predecessor"
         elif state is not None:
             reason = "existing_checkpoint"
         else:
