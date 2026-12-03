@@ -10,6 +10,32 @@ def _sha(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) is not None
 
 
+def valid_acceptance_receipt(mission, record):
+    """Validate durable receipt shape and binding, not its cryptographic origin."""
+    if not isinstance(record, dict) or record.get("state") != "accepted":
+        return False
+    receipt = record.get("acceptance")
+    if not isinstance(receipt, dict):
+        return False
+    if (type(receipt.get("version")) is not int or receipt["version"] != 1
+            or receipt.get("mission") != mission
+            or receipt.get("repository") != "rosaalibaba20-creator/baios-core"
+            or type(record.get("pr")) is not int or record["pr"] <= 0
+            or type(receipt.get("pr")) is not int or receipt["pr"] != record["pr"]
+            or not _sha(record.get("head")) or receipt.get("head") != record["head"]
+            or not _sha(receipt.get("merge")) or not _sha(receipt.get("observed_main"))):
+        return False
+    reviewers = receipt.get("reviewer_ids")
+    if (not isinstance(reviewers, list) or not reviewers
+            or any(type(uid) is not int or uid <= 0 for uid in reviewers)
+            or len(reviewers) != len(set(reviewers))):
+        return False
+    ci = receipt.get("ci")
+    return (isinstance(ci, str) and re.fullmatch(
+        r"https://github\.com/rosaalibaba20-creator/baios-core/actions/runs/[1-9][0-9]*(?:/attempts/[1-9][0-9]*)?", ci
+    ) is not None)
+
+
 def accept_reviewed_mission(mission, ledger, publisher, *, expected_pr, expected_head, reviewer_ids):
     """Record acceptance only after independently reviewed, exact-head CI and merge.
 
@@ -23,8 +49,9 @@ def accept_reviewed_mission(mission, ledger, publisher, *, expected_pr, expected
         return "missing_authorization"
     record = ledger.records.get(mission, {})
     if record.get("state") == "accepted":
-        return "already_accepted" if (record.get("pr") == expected_pr
-            and record.get("head") == expected_head) else "candidate_changed"
+        if record.get("pr") != expected_pr or record.get("head") != expected_head:
+            return "candidate_changed"
+        return "already_accepted" if valid_acceptance_receipt(mission, record) else "invalid_acceptance_receipt"
     if record.get("state") != "passed":
         return "awaiting_ci"
     if record.get("pr") != expected_pr or record.get("head") != expected_head:
@@ -77,9 +104,13 @@ def accept_reviewed_mission(mission, ledger, publisher, *, expected_pr, expected
     if (comparison.get("status") not in {"ahead", "identical"}
             or comparison.get("merge_base_commit", {}).get("sha") != merge):
         return "merge_not_on_main"
-    ledger.save(mission, {**record, "state": "accepted", "acceptance": {
-        "version": 1, "pr": expected_pr, "head": expected_head,
+    accepted = {**record, "state": "accepted", "acceptance": {
+        "version": 1, "mission": mission, "repository": api.repository,
+        "pr": expected_pr, "head": expected_head,
         "merge": merge, "observed_main": main, "reviewer_ids": approved,
         "ci": ci_url,
-    }})
+    }}
+    if not valid_acceptance_receipt(mission, accepted):
+        return "invalid_acceptance_receipt"
+    ledger.save(mission, accepted)
     return "accepted"
