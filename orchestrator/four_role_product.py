@@ -230,8 +230,13 @@ def advance_queue(ledger,publisher,owner,core,base,image,provider=execute_synthe
     """Advance only one scoped mission per cycle, never skip a blocked predecessor."""
     for contract in QUEUE:
         receipt=ledger.records.get(contract.id,{})
-        if receipt and (receipt.get("base")!=base or receipt.get("authorization")!=AUTHORIZATION):
+        if receipt and (receipt.get("base")!=CORE_BASE or receipt.get("authorization")!=AUTHORIZATION):
             return contract.id,"head_changed"
-        if receipt.get("state")!="passed":
-            return contract.id,advance_product(ledger,publisher,owner,core,base,image,provider,validate,contract)
-    return "four-role-product-queue","passed"
+        if receipt.get("state")=="passed":
+            # Terminal evidence belongs to its original approved base. Never
+            # replay the completed mission or treat it as current-base CI.
+            continue
+        if base!=CORE_BASE:
+            return contract.id,"head_changed"
+        return contract.id,advance_product(ledger,publisher,owner,core,base,image,provider,validate,contract)
+    return "four-role-product-queue",("passed" if base==CORE_BASE else "historical_passed")

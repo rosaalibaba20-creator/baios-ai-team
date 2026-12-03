@@ -19,8 +19,8 @@ on:
       - 'state/scheduled-missions.json'
       - 'state/product-roadmap-backlog.json'
   schedule:
-    # Re-register the native schedule away from the top of the hour; keep 15-minute cadence.
-    - cron: '11,26,41,56 * * * *'
+    # Retain a single 15-minute trigger; record first native delivery on the new head.
+    - cron: '07,22,37,52 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -298,7 +298,7 @@ jobs:
           PY
 
   cycle:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs: verify
     concurrency:
       group: baios-autonomous-engine
